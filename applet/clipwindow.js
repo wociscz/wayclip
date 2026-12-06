@@ -58,6 +58,101 @@ function label(text, style_class, expand = false) {
     return l;
 }
 
+// ---- images ---------------------------------------------------------------
+//
+// Images are decoded here, off the main thread, rather than through a GIcon:
+// St.TextureCache loads a GIcon into a square and stretches anything that is
+// not square.
+
+function scaleFactor() {
+    return St.ThemeContext.get_for_stage(global.stage).scale_factor;
+}
+
+// Decode the PNG of an entry asynchronously, at most maxW × maxH pixels with
+// its aspect kept, never scaled up. cb(pixbuf), or cb(null) on failure; not
+// called once the cancellable is cancelled.
+function loadPixbuf(entry, maxW, maxH, cancellable, cb) {
+    const stream = Gio.MemoryInputStream.new_from_bytes(entry.bytes);
+    const done = (src, res) => {
+        let pix = null;
+        try {
+            pix = GdkPixbuf.Pixbuf.new_from_stream_finish(res);
+        } catch (e) {
+            if (!e.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
+                global.logError(`wayclip: image: ${e.message}`);
+        }
+        stream.close(null);
+        if (cancellable.is_cancelled())
+            return;
+        // Size not known beforehand: scale it now.
+        if (pix && (pix.width > maxW || pix.height > maxH)) {
+            const f = Math.min(maxW / pix.width, maxH / pix.height);
+            pix = pix.scale_simple(Math.max(1, Math.round(pix.width * f)),
+                                   Math.max(1, Math.round(pix.height * f)), GdkPixbuf.InterpType.BILINEAR);
+        }
+        cb(pix);
+    };
+    const w = entry.width, h = entry.height;
+    if (w > 0 && h > 0) {
+        const f = Math.min(1, maxW / w, maxH / h);
+        GdkPixbuf.Pixbuf.new_from_stream_at_scale_async(stream, Math.max(1, Math.round(w * f)),
+            Math.max(1, Math.round(h * f)), true, cancellable, done);
+    } else {
+        GdkPixbuf.Pixbuf.new_from_stream_async(stream, cancellable, done);
+    }
+}
+
+function imageContent(pix) {
+    const content = St.ImageContent.new_with_preferred_size(pix.width, pix.height);
+    content.set_bytes(pix.read_pixel_bytes(),
+        pix.has_alpha ? Cogl.PixelFormat.RGBA_8888 : Cogl.PixelFormat.RGB_888,
+        pix.width, pix.height, pix.rowstride);
+    return content;
+}
+
+// An actor that shows the image of an entry once it is decoded. The decoding
+// stops when the actor is destroyed first.
+function imageActor(entry, width, height, onLoaded = null) {
+    const actor = new Clutter.Actor({ width, height });
+    const cancellable = new Gio.Cancellable();
+    actor.connect('destroy', () => cancellable.cancel());
+    const scale = scaleFactor();
+    loadPixbuf(entry, Math.round(width * scale), Math.round(height * scale), cancellable, pix => {
+        if (!pix)
+            return;
+        const content = imageContent(pix);
+        actor.content = content;
+        if (onLoaded)
+            onLoaded(content, pix.width / scale, pix.height / scale);
+    });
+    return actor;
+}
+
+// Thumbnails are decoded once per entry and kept with it.
+const thumbnails = new WeakMap();
+
+function thumbnail(entry) {
+    const slot = new St.Widget({ width: THUMB_SIZE, height: THUMB_SIZE, y_align: Clutter.ActorAlign.CENTER });
+    const place = (image, w, h) => {
+        image.set_size(w, h);
+        image.set_position(Math.floor((THUMB_SIZE - w) / 2), Math.floor((THUMB_SIZE - h) / 2));
+    };
+    const scale = scaleFactor();
+    const cached = thumbnails.get(entry);
+    if (cached && cached.scale === scale) {
+        const image = new Clutter.Actor({ content: cached.content });
+        place(image, cached.width, cached.height);
+        slot.add_child(image);
+    } else {
+        const image = imageActor(entry, THUMB_SIZE, THUMB_SIZE, (content, width, height) => {
+            thumbnails.set(entry, { scale, content, width, height });
+            place(image, width, height);
+        });
+        slot.add_child(image);
+    }
+    return slot;
+}
+
 // One clickable, draggable line in a column: a history entry.
 class Row {
     constructor(win, col, entry) {
@@ -85,7 +180,7 @@ class Row {
         box.add_child(mark);
 
         if (entry.kind === 'image') {
-            box.add_child(new St.Icon({ gicon: Gio.BytesIcon.new(entry.bytes), icon_size: THUMB_SIZE }));
+            box.add_child(thumbnail(entry));
             box.add_child(label(entry.width ? _('Image %d×%d').format(entry.width, entry.height) : _('Image'),
                 'wayclip-row-label', true));
         } else {
@@ -182,7 +277,7 @@ class Row {
     getDragActor() {
         const box = new St.BoxLayout({ style_class: 'wayclip-drag' });
         if (this.entry.kind === 'image') {
-            box.add_child(new St.Icon({ gicon: Gio.BytesIcon.new(this.entry.bytes), icon_size: THUMB_SIZE }));
+            box.add_child(thumbnail(this.entry));
         } else {
             box.add_child(label(previewText(this.entry.text, 50), null));
         }
@@ -562,35 +657,28 @@ var ClipWindow = class ClipWindow {
         this.rowFocused(row);
     }
 
-    // The image at its own size, or scaled down to fit the monitor. Decoded
-    // here, once, at the size it is shown at.
+    // The image at its own size, or scaled down to fit the monitor (never
+    // up). Its size is known before it is decoded, so the box is placed at
+    // once and the image appears in it when ready.
     _fillImageViewer(box, titleLabel, entry, monitor) {
-        const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
         const maxW = Math.round(monitor.width * 0.9) - 50;
         const maxH = Math.round(monitor.height * 0.85) - 140;
+        const w = entry.width, h = entry.height;
         let actor;
-        try {
-            const stream = Gio.MemoryInputStream.new_from_bytes(entry.bytes);
-            let pix = GdkPixbuf.Pixbuf.new_from_stream(stream, null);
-            stream.close(null);
-            const w = pix.get_width(), h = pix.get_height();
+        if (w > 0 && h > 0) {
             titleLabel.text = _('Image %d×%d').format(w, h);
-            const f = Math.min(1, maxW * scale / w, maxH * scale / h);
-            const pw = Math.max(1, Math.round(w * f)), ph = Math.max(1, Math.round(h * f));
-            if (f < 1) {
-                pix = pix.scale_simple(pw, ph, GdkPixbuf.InterpType.BILINEAR);
+            // Logical pixels per image pixel: 1:1 on the screen at most.
+            const full = 1 / scaleFactor();
+            const f = Math.min(full, maxW / w, maxH / h);
+            if (f < full)
                 box.add_child(label(_('Scaled down to fit the screen.'), 'wayclip-viewer-note'));
-            }
-            const content = St.ImageContent.new_with_preferred_size(pw, ph);
-            content.set_bytes(pix.read_pixel_bytes(),
-                pix.get_has_alpha() ? Cogl.PixelFormat.RGBA_8888 : Cogl.PixelFormat.RGB_888,
-                pw, ph, pix.get_rowstride());
-            actor = new Clutter.Actor({ content, width: pw / scale, height: ph / scale });
-        } catch (e) {
-            global.logError(`wayclip: image viewer: ${e.message}`);
+            actor = imageActor(entry, Math.max(1, Math.round(w * f)), Math.max(1, Math.round(h * f)));
+        } else {
+            // Size unknown: a square that the image is centred in.
             titleLabel.text = _('Image');
-            actor = new St.Icon({ gicon: Gio.BytesIcon.new(entry.bytes),
-                                  icon_size: Math.min(maxW, maxH, 512) });
+            const side = Math.min(maxW, maxH, 512);
+            actor = imageActor(entry, side, side);
+            actor.content_gravity = Clutter.ContentGravity.RESIZE_ASPECT;
         }
         box.add_child(new St.Bin({ style_class: 'wayclip-viewer-image', child: actor,
                                    x_expand: true, y_expand: true }));
