@@ -4,7 +4,7 @@
     "description": "Clipboard history for Cinnamon on Wayland. Event-driven (MetaSelection), no polling.",
     "version": "1.0.0",
     "max-instances": 1,
-    "comments": "© woc.is · https://woc.is",
+    "comments": "Copyright 2026 woc.is, https://woc.is",
     "contributors": "woc.is",
     "website": "https://woc.is",
     "cinnamon-version": [

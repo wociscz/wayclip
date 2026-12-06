@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: wayclip@woc.is\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 19:13+0100\n"
+"POT-Creation-Date: 2026-12-06 20:00+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,127 +17,127 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: applet.js:604
+#: applet.js:607
 msgid "Merged clipboards"
 msgstr ""
 
-#: applet.js:605
+#: applet.js:608
 msgid "Ctrl+V and middle click paste the same"
 msgstr ""
 
-#: applet.js:619
+#: applet.js:622
 msgid "Clipboard"
 msgstr ""
 
-#: applet.js:630
+#: applet.js:633
 msgid "Mouse selection"
 msgstr ""
 
-#: applet.js:631
+#: applet.js:634
 msgid "select → middle click"
 msgstr ""
 
-#: applet.js:777
+#: applet.js:780
 msgid "Show clipboards"
 msgstr ""
 
-#: applet.js:782
+#: applet.js:785
 #, javascript-format
 msgid "Show clipboards (%s)"
 msgstr ""
 
-#: applet.js:788
+#: applet.js:791
 msgid "Track Ctrl+C"
 msgstr ""
 
-#: applet.js:789
+#: applet.js:792
 msgid "Track mouse selection"
 msgstr ""
 
-#: applet.js:790
+#: applet.js:793
 msgid "Merge clipboards"
 msgstr ""
 
-#: applet.js:793
+#: applet.js:796
 msgid "Clear history"
 msgstr ""
 
-#: applet.js:796
+#: applet.js:799
 msgid "Settings…"
 msgstr ""
 
-#: applet.js:818
+#: applet.js:821
 msgid "Wayclip – clipboard history"
 msgstr ""
 
-#: applet.js:818
+#: applet.js:821
 msgid "Wayclip – tracking off"
 msgstr ""
 
-#: clipwindow.js:76
+#: clipwindow.js:79
 #, javascript-format
 msgid "Image %d×%d"
 msgstr ""
 
-#: clipwindow.js:76
+#: clipwindow.js:79
 msgid "Image"
 msgstr ""
 
-#: clipwindow.js:286
+#: clipwindow.js:289
 msgid "Click: set and close"
 msgstr ""
 
-#: clipwindow.js:288
+#: clipwindow.js:291
 msgid "Drag: move to the other clipboard"
 msgstr ""
 
-#: clipwindow.js:288
+#: clipwindow.js:291
 msgid "Drag: copy to the other clipboard"
 msgstr ""
 
-#: clipwindow.js:290
+#: clipwindow.js:293
 msgid "Q: add codes from the image"
 msgstr ""
 
-#: clipwindow.js:291
+#: clipwindow.js:294
 msgid "Del: delete"
 msgstr ""
 
-#: clipwindow.js:291
+#: clipwindow.js:294
 msgid "Esc: close"
 msgstr ""
 
-#: clipwindow.js:329
+#: clipwindow.js:332
 #, javascript-format
 msgid "%s · tracking off"
 msgstr ""
 
-#: clipwindow.js:350
+#: clipwindow.js:353
 msgid "Nothing yet"
 msgstr ""
 
-#: clipwindow.js:350
+#: clipwindow.js:353
 msgid "Empty"
 msgstr ""
 
-#: settings_widgets.py:63
+#: settings_widgets.py:66
 msgid "Choose…"
 msgstr ""
 
-#: settings_widgets.py:68
+#: settings_widgets.py:71
 #, python-format
 msgid "Default folder (%s)"
 msgstr ""
 
-#: settings_widgets.py:106
+#: settings_widgets.py:109
 msgid "History folder"
 msgstr ""
 
-#: settings_widgets.py:109
+#: settings_widgets.py:112
 msgid "Cancel"
 msgstr ""
 
-#: settings_widgets.py:109
+#: settings_widgets.py:112
 msgid "Select"
 msgstr ""
 
@@ -319,5 +319,5 @@ msgid ""
 msgstr ""
 
 #. metadata.json->comments
-msgid "© woc.is · https://woc.is"
+msgid "Copyright 2026 woc.is, https://woc.is"
 msgstr ""
