@@ -1,0 +1,157 @@
+# Wayclip – development notes
+
+How Wayclip works inside, why it is built this way, and how to work on it.
+For what it does, see the [README](../README.md).
+
+## Why an applet inside Cinnamon
+
+On Wayland a normal client cannot watch the clipboard. Standalone clipboard
+managers (wl-clipboard + cliphist, CopyQ, clipman, …) depend on a privileged
+protocol for that:
+
+- `ext_data_control_manager_v1` (staging)
+- `zwlr_data_control_manager_v1` (wlroots)
+
+Muffin, Cinnamon's compositor, implements neither (checked with
+`strings /usr/lib/x86_64-linux-gnu/libmuffin.so.0`; the only clipboard-related
+global is `zwp_primary_selection_device_manager_v1`). So:
+
+- `wl-paste` works only through its fallback (briefly mapping a surface to get
+  focus): fine for one read, useless for watching.
+- `wl-paste --watch cliphist store` and CopyQ cannot watch the clipboard.
+- X11 managers such as Parcellite only see XWayland selections.
+
+GNOME has the same restriction, which is why GNOME clipboard managers are
+gnome-shell extensions. Existing Cinnamon spices did not fit either:
+`spicy-clipboard-applet@Twilight0` polls `St.Clipboard.get_text()` every
+300 ms forever (and reads images through `xclip`, X11 only), and
+`gpaste-reloaded@feuerfuchs.eu` is a frontend for the GPaste daemon, which is
+just another Wayland client without data-control outside GNOME Shell.
+
+Cinnamon *is* the compositor, so code running in the Cinnamon process has the
+selection state directly. Muffin exposes mutter's `MetaSelection` through GObject
+introspection (`/usr/lib/x86_64-linux-gnu/muffin/Meta-0.typelib`):
+
+- `global.display.get_selection()` → `Meta.Selection`
+- signal `owner-changed (selection, selection_type, source)`: an event, no timer
+- `get_mimetypes(type)`, `transfer_async(type, mime, size, stream, cancellable, cb)`
+- `set_owner(type, source)` with `Meta.SelectionSourceMemory.new(mime, GLib.Bytes)`
+
+Muffin bridges X11 selections into `MetaSelection`, so XWayland applications
+are covered as well.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `applet/applet.js` | Selections, history, settings, panel menu |
+| `applet/clipwindow.js` | The clipboard window (modal overlay drawn by Cinnamon) |
+| `applet/store.js` | History on disk |
+| `applet/settings_widgets.py` | Custom widget for the settings dialog (history folder) |
+| `applet/settings-schema.json` | Settings |
+| `applet/stylesheet.css` | Window styles |
+| `applet/icons/` | Symbolic panel/QR icons (filled paths: GTK recolours fills) |
+| `applet/po/` | Translation template and translations |
+| `install.sh` | Deploy into `~/.local` and reload (`--check`, `--remove`) |
+| `tools/makepot.py` | Regenerate the `.pot` and merge the `.po` files |
+| `tools/build-deb.sh` | Build `dist/wayclip_<version>_all.deb` |
+| `tools/build-spices.sh` | Build the Cinnamon Spices tree in `dist/spices/` |
+| `packaging/spices/` | `info.json` (Spices author = GitHub user) and the short README for Spices |
+| `docs/screenshots/` | Screenshots (taken with demo data) |
+
+## How it works
+
+- **Events only.** `owner-changed` drives everything. CLIPBOARD is read at
+  once. PRIMARY is read after 350 ms of quiet: a one-shot timer re-armed by each
+  event, because some toolkits re-claim PRIMARY during a drag. Saving to disk
+  is debounced the same way (1.5 s). Nothing runs while nothing happens. The
+  only other watcher is a file monitor (inotify) on the `zbarimg` path.
+- **Bounded reads.** `transfer_async` gets a `limit + 1` byte cap, so an
+  oversized item is detected without pulling it into the Cinnamon heap.
+- **Own echo.** Our writes (`SelectionSourceMemory` + `set_owner`) are
+  recognised by comparing the source object in `owner-changed`.
+- **Two clipboards or one.** Without merge, CLIPBOARD and PRIMARY have their
+  own histories. With merge, whatever lands in one is copied into the other
+  (skipped when the target already holds it, so GTK keeps its visible
+  selection on Ctrl+C) and the window shows one list. An untracked selection
+  is ignored completely, also for merging.
+- **Ctrl+C takes over the mouse selection.** A copy equal to the newest
+  mouse-selection entry removes that entry; a mouse selection equal to what
+  CLIPBOARD holds (Ctrl+C pressed within the settle time) is not recorded.
+  Exact match only.
+- **Order** is arrival order. Clicking an entry only makes it active; a new
+  copy of existing content or a drag to the other column moves it to the top.
+- **Owner gone.** When the clipboard owner disappears (application closed),
+  the last recorded entry is offered again (`restore-on-owner-loss`).
+  Content skipped as sensitive is never restored.
+- **Images** are `image/png` only. QR/bar codes are decoded by
+  `zbarimg --xml` in a subprocess, from a 0600 temp file in
+  `$XDG_RUNTIME_DIR/wayclip/` that is deleted right away. The result is
+  stored with the entry. The `decode-qr` switch is shown in the settings
+  only when `zbarimg` exists (hidden `zbar-available` flag).
+- **History on disk**: `history.json` (texts inline) and `img-<sha1>.png`
+  per image, directory 0700, files 0600, atomic writes. Nothing is saved
+  before the stored history has been loaded. Turning persistence off deletes
+  the files; changing the folder writes there and deletes the old copy.
+- **The window** is a `Main.pushModal` overlay in `Main.uiGroup`, not a
+  client window, so there are no Wayland focus issues and focus returns to
+  the application when it closes. Rows are `St.Button`s made draggable with
+  Cinnamon's DND module; each column is a drop target. Redraws are deferred
+  (idle, or a 150 ms timer during a drag) because they destroy the row whose
+  handler triggered them.
+- **Settings quirks.** Cinnamon's settings dialog can only hide or show rows
+  (`dependency`, also `!key`), not grey them out. `"type": "custom"` loads
+  `settings_widgets.py` into the dialog, but the JS side cannot `bind` such a
+  key, so the applet uses `getValue`/`setValue` and `changed::history-dir`.
+  `generic` keys are stored but not shown.
+- **Translations.** appletManager binds the text domain to
+  `~/.local/share/locale` after `main()` returns; for a system install
+  (`/usr/share/cinnamon/applets`, the .deb) the applet binds it to
+  `/usr/share/locale` again in an idle callback.
+
+## Working on it
+
+```sh
+./install.sh            # copy applet/ into ~/.local, compile translations, reload
+./install.sh --check    # deployed copy current?
+./install.sh --remove   # remove the deployed copy and its translations
+for f in applet/*.js; do node --check "$f"; done
+tools/makepot.py        # after changing any user-visible string
+```
+
+- Reload only the applet (`install.sh` does it through `org.Cinnamon.Eval`).
+  Restarting Cinnamon with Alt+F2 `r` has frozen the session before.
+- Logs: Looking Glass (Alt+F2 → `lg`) or `~/.xsession-errors`. Turn on
+  *Debug output to the log* in the settings to see clipboard events (type,
+  MIME, size, timing; never the content).
+- Inspect the running applet with `org.Cinnamon.Eval`:
+
+  ```sh
+  dbus-send --session --print-reply --dest=org.Cinnamon /org/Cinnamon org.Cinnamon.Eval string:'
+  (function(){
+    let a = imports.ui.appletManager.definitions.find(d => d.uuid == "wayclip@woc.is").applet;
+    return JSON.stringify({clipboard: a._hist.clipboard.length, primary: a._hist.primary.length});
+  })()'
+  ```
+
+- Czech strings are reviewed by a native-quality pass before release; keep
+  the meaning of the English `msgid` and the placeholders (`%s`, `%d`).
+
+## Releasing
+
+1. Bump `version` in `applet/metadata.json`.
+2. `tools/makepot.py`, check `msgfmt --check applet/po/*.po`.
+3. `tools/build-deb.sh` → `dist/wayclip_<version>_all.deb` (attach to the release).
+4. `tools/build-spices.sh` → `dist/spices/wayclip@woc.is/`; copy it into a fork
+   of [cinnamon-spices-applets](https://github.com/linuxmint/cinnamon-spices-applets)
+   and open a pull request.
+
+## Not verified yet
+
+- PRIMARY behaviour while drag-selecting in GTK4, Qt and Firefox (does the
+  content grow without a new owner?). So far each PRIMARY change arrived as a
+  single event and the sizes matched.
+- 1Password's MIME hints; password managers that clear the clipboard
+  themselves versus `restore-on-owner-loss`.
+- X11 sessions (Wayclip targets Wayland; MetaSelection exists on X11 too).
+- Cinnamon versions other than 6.8.
