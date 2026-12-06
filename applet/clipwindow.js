@@ -12,10 +12,13 @@
 //   applet.windowTransfer(entry, fromKey, toKey) drag to the other column
 //   applet.windowDelete(entry, colKey)
 //
-// A text entry whose preview does not show all of it gets an eye button (and
-// the V key) that opens the whole text in a scrollable viewer on top.
+// A text entry whose preview does not show all of it, or an image larger than
+// its thumbnail, gets an eye button (and the V key) that opens the whole text
+// in a scrollable viewer on top, or the image as large as the screen allows.
 
 const Clutter = imports.gi.Clutter;
+const Cogl = imports.gi.Cogl;
+const GdkPixbuf = imports.gi.GdkPixbuf;
 const GLib = imports.gi.GLib;
 const Gio = imports.gi.Gio;
 const St = imports.gi.St;
@@ -103,7 +106,12 @@ class Row {
                 n > 1 ? `${n}` : null));
         }
 
-        if (entry.kind === 'text') {
+        if (entry.kind === 'image') {
+            this._viewButton = this._button('wayclip-view-symbolic', 14, 'wayclip-view-button',
+                () => this._win.showViewer(this));
+            box.add_child(this._viewButton);
+            this._setViewable(!entry.width || Math.max(entry.width, entry.height) > THUMB_SIZE);
+        } else if (entry.kind === 'text') {
             this._viewButton = this._button('wayclip-view-symbolic', 14, 'wayclip-view-button',
                 () => this._win.showViewer(this));
             box.add_child(this._viewButton);
@@ -339,7 +347,7 @@ var ClipWindow = class ClipWindow {
             hints.push(model.dragMoves ? _('Drag: move to the other clipboard') : _('Drag: copy to the other clipboard'));
         if (model.columns[0].qrEnabled)
             hints.push(_('Q: add codes from the image'));
-        hints.push(_('V: show the whole text'), _('Del: delete'), _('Esc: close'));
+        hints.push(_('V: show in full'), _('Del: delete'), _('Esc: close'));
         header.add_child(label(hints.join(' · '), 'wayclip-hint'));
 
         const settings = new St.Button({
@@ -454,8 +462,10 @@ var ClipWindow = class ClipWindow {
     // The whole text of an entry, over the window. A child of the backdrop,
     // not of the dialog, so that a redraw of the lists keeps it.
     showViewer(row) {
-        if (!this.isOpen || this._viewer || row.entry.kind !== 'text')
+        const kind = row.entry.kind;
+        if (!this.isOpen || this._viewer || (kind !== 'text' && kind !== 'image'))
             return;
+        const monitor = Main.layoutManager.currentMonitor;
 
         const scrim = new St.Widget({
             style_class: 'wayclip-viewer-scrim',
@@ -477,7 +487,8 @@ var ClipWindow = class ClipWindow {
         const header = new St.BoxLayout({ style_class: 'wayclip-header', vertical: true, x_expand: true });
         const titleBox = new St.BoxLayout({ style_class: 'wayclip-title-box' });
         titleBox.add_child(icon('wayclip-view-symbolic', 18, 'wayclip-title-icon'));
-        titleBox.add_child(label(_('Whole text'), 'wayclip-title'));
+        const titleLabel = label(_('Whole text'), 'wayclip-title');
+        titleBox.add_child(titleLabel);
         header.add_child(titleBox);
         header.add_child(label([_('Enter: set and close'), _('Esc: back')].join(' · '), 'wayclip-hint'));
         top.add_child(header);
@@ -500,6 +511,20 @@ var ClipWindow = class ClipWindow {
         closeButton.connect('clicked', () => this.closeViewer());
         top.add_child(closeButton);
         box.add_child(top);
+
+        if (kind === 'image') {
+            this._fillImageViewer(box, titleLabel, row.entry, monitor);
+            this._backdrop.add_child(scrim);
+            // Sized by its content: place it once it is on the stage and
+            // has its style.
+            const [, width] = box.get_preferred_width(-1);
+            const [, height] = box.get_preferred_height(width);
+            box.set_position(monitor.x + Math.round((monitor.width - width) / 2),
+                             monitor.y + Math.round((monitor.height - height) / 2));
+            this._viewer = { actor: scrim, scroll: null, row };
+            this.rowFocused(row);
+            return;
+        }
 
         const text = row.entry.text;
         if (text.length > VIEW_CHARS) {
@@ -526,7 +551,6 @@ var ClipWindow = class ClipWindow {
         scroll.add_actor(content);
         box.add_child(scroll);
 
-        const monitor = Main.layoutManager.currentMonitor;
         const width = Math.round(Math.min(1100, monitor.width * 0.8));
         const height = Math.round(monitor.height * 0.85);
         box.set_size(width, height);
@@ -538,6 +562,40 @@ var ClipWindow = class ClipWindow {
         this.rowFocused(row);
     }
 
+    // The image at its own size, or scaled down to fit the monitor. Decoded
+    // here, once, at the size it is shown at.
+    _fillImageViewer(box, titleLabel, entry, monitor) {
+        const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+        const maxW = Math.round(monitor.width * 0.9) - 50;
+        const maxH = Math.round(monitor.height * 0.85) - 140;
+        let actor;
+        try {
+            const stream = Gio.MemoryInputStream.new_from_bytes(entry.bytes);
+            let pix = GdkPixbuf.Pixbuf.new_from_stream(stream, null);
+            stream.close(null);
+            const w = pix.get_width(), h = pix.get_height();
+            titleLabel.text = _('Image %d×%d').format(w, h);
+            const f = Math.min(1, maxW * scale / w, maxH * scale / h);
+            const pw = Math.max(1, Math.round(w * f)), ph = Math.max(1, Math.round(h * f));
+            if (f < 1) {
+                pix = pix.scale_simple(pw, ph, GdkPixbuf.InterpType.BILINEAR);
+                box.add_child(label(_('Scaled down to fit the screen.'), 'wayclip-viewer-note'));
+            }
+            const content = St.ImageContent.new_with_preferred_size(pw, ph);
+            content.set_bytes(pix.read_pixel_bytes(),
+                pix.get_has_alpha() ? Cogl.PixelFormat.RGBA_8888 : Cogl.PixelFormat.RGB_888,
+                pw, ph, pix.get_rowstride());
+            actor = new Clutter.Actor({ content, width: pw / scale, height: ph / scale });
+        } catch (e) {
+            global.logError(`wayclip: image viewer: ${e.message}`);
+            titleLabel.text = _('Image');
+            actor = new St.Icon({ gicon: Gio.BytesIcon.new(entry.bytes),
+                                  icon_size: Math.min(maxW, maxH, 512) });
+        }
+        box.add_child(new St.Bin({ style_class: 'wayclip-viewer-image', child: actor,
+                                   x_expand: true, y_expand: true }));
+    }
+
     closeViewer() {
         if (!this._viewer)
             return;
@@ -547,6 +605,8 @@ var ClipWindow = class ClipWindow {
     }
 
     _scrollViewer(delta) {
+        if (!this._viewer.scroll)
+            return;
         const adj = this._viewer.scroll.get_vscroll_bar().get_adjustment();
         if (delta === 'page-up' || delta === 'page-down') {
             const page = Math.max(SCROLL_STEP, adj.page_size - SCROLL_STEP);

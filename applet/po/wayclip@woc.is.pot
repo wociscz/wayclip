@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: wayclip@woc.is\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:20+0100\n"
+"POT-Creation-Date: 2026-12-06 20:26+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -74,75 +74,79 @@ msgstr ""
 msgid "Wayclip – tracking off"
 msgstr ""
 
-#: clipwindow.js:86
+#: clipwindow.js:89 clipwindow.js:577
 #, javascript-format
 msgid "Image %d×%d"
 msgstr ""
 
-#: clipwindow.js:86
+#: clipwindow.js:89 clipwindow.js:591
 msgid "Image"
 msgstr ""
 
-#: clipwindow.js:337
+#: clipwindow.js:345
 msgid "Click: set and close"
 msgstr ""
 
-#: clipwindow.js:339
+#: clipwindow.js:347
 msgid "Drag: move to the other clipboard"
 msgstr ""
 
-#: clipwindow.js:339
+#: clipwindow.js:347
 msgid "Drag: copy to the other clipboard"
 msgstr ""
 
-#: clipwindow.js:341
+#: clipwindow.js:349
 msgid "Q: add codes from the image"
 msgstr ""
 
-#: clipwindow.js:342
-msgid "V: show the whole text"
+#: clipwindow.js:350
+msgid "V: show in full"
 msgstr ""
 
-#: clipwindow.js:342
+#: clipwindow.js:350
 msgid "Del: delete"
 msgstr ""
 
-#: clipwindow.js:342
+#: clipwindow.js:350
 msgid "Esc: close"
 msgstr ""
 
-#: clipwindow.js:380
+#: clipwindow.js:388
 #, javascript-format
 msgid "%s · tracking off"
 msgstr ""
 
-#: clipwindow.js:401
+#: clipwindow.js:409
 msgid "Nothing yet"
 msgstr ""
 
-#: clipwindow.js:401
+#: clipwindow.js:409
 msgid "Empty"
 msgstr ""
 
-#: clipwindow.js:480
+#: clipwindow.js:490
 msgid "Whole text"
 msgstr ""
 
-#: clipwindow.js:482
+#: clipwindow.js:493
 msgid "Enter: set and close"
 msgstr ""
 
-#: clipwindow.js:482
+#: clipwindow.js:493
 msgid "Esc: back"
 msgstr ""
 
-#: clipwindow.js:488
+#: clipwindow.js:499
 msgid "Set and close"
 msgstr ""
 
-#: clipwindow.js:506
+#: clipwindow.js:531
 #, javascript-format
 msgid "Showing the first %s of %s characters."
+msgstr ""
+
+#: clipwindow.js:582
+msgid "Scaled down to fit the screen."
 msgstr ""
 
 #: settings_widgets.py:66

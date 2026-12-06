@@ -100,3 +100,9 @@
 }
 .wayclip-viewer-scroll StScrollBar { padding: 2px; }
 .wayclip-viewer-text { font-family: monospace; padding: 8px 12px; }
+.wayclip-viewer-image {
+    min-width: 400px;
+    background-color: rgba(255, 255, 255, 0.03);
+    border-radius: 8px;
+    padding: 8px;
+}

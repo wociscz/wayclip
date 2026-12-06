@@ -106,7 +106,9 @@ are covered as well.
   its space when hidden (opacity), so the label width does not depend on it.
   The viewer is a child of the backdrop, so list redraws keep it, and it
   shows at most 100 000 characters, because the layout runs synchronously in
-  the Cinnamon process.
+  the Cinnamon process. Images larger than the thumbnail get the eye too.
+  The viewer decodes the PNG with GdkPixbuf once, scales it down to fit the
+  monitor (never up) and shows it as `St.ImageContent`.
 - **Settings quirks.** Cinnamon's settings dialog can only hide or show rows
   (`dependency`, also `!key`), not grey them out. `"type": "custom"` loads
   `settings_widgets.py` into the dialog, but the JS side cannot `bind` such a
