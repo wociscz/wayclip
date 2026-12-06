@@ -11,7 +11,7 @@ protocol, which Cinnamon's compositor does not provide.)
 ## Features
 
 - Two columns, one per clipboard, with the current entry highlighted.
-  Click an entry to put it back; the window closes and you can paste.
+  Click an entry to put it back. The window closes and you can paste.
 - Drag entries from one clipboard to the other (copy or move).
 - Optional merge mode: one history, paste anything with Ctrl+V or middle click.
 - Images (PNG) with thumbnails. QR and bar codes in copied images can be
@@ -21,11 +21,11 @@ protocol, which Cinnamon's compositor does not provide.)
   you), can be switched off.
 - Keeps the clipboard when the source application closes.
 - Content marked as secret by password managers is never stored.
-- Keyboard: Ctrl+Alt+H opens the window; arrows, Tab, Enter, Delete, Q, Esc.
+- Ctrl+Alt+H opens the window. It works with arrows, Tab, Enter, Delete, Q and Esc.
 - English and Czech.
 
 Requires Cinnamon 6.8 in a Wayland session.
 
-Source, issues and Debian package: https://github.com/wociscz/wayclip
+Source and issues: https://github.com/wociscz/wayclip
 
 © woc.is · GPL-3.0-or-later
