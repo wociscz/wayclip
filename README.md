@@ -39,6 +39,9 @@ native Wayland and XWayland applications alike.
   clipboard; the window closes and the original application has focus again,
   so Ctrl+V or a middle click pastes it right away. The entry the clipboard
   holds right now is highlighted.
+- **See it in full.** When a text does not fit on its line, an eye button
+  opens the whole text in a scrollable view. For images it shows them as
+  large as the screen allows.
 - **Drag between clipboards.** Drag an entry from one column to the other to
   make it available there (copy or move, your choice). The window stays open,
   so you can drag several.
@@ -79,6 +82,8 @@ Open the window with **Ctrl+Alt+H** or from the panel icon → *Show clipboards*
 | Move between entries | – | ↑ ↓, Page Up/Down, Home/End |
 | Switch columns | – | Tab, ← → |
 | Copy/move an entry to the other clipboard | drag it to the other column | – |
+| Show the whole text or a larger image | eye button | V |
+| Scroll the text, back to the list | wheel, click outside | ↑ ↓, Page Up/Down, Home/End, Esc |
 | Add the text of QR/bar codes in an image | code button | Q |
 | Delete an entry | ✕ | Delete / Backspace |
 | Close | click outside | Esc |

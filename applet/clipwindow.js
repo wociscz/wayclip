@@ -11,8 +11,14 @@
 //   applet.windowAddCodes(entry, colKey)          QR/bar codes of an image
 //   applet.windowTransfer(entry, fromKey, toKey) drag to the other column
 //   applet.windowDelete(entry, colKey)
+//
+// A text entry whose preview does not show all of it, or an image larger than
+// its thumbnail, gets an eye button (and the V key) that opens the whole text
+// in a scrollable viewer on top, or the image as large as the screen allows.
 
 const Clutter = imports.gi.Clutter;
+const Cogl = imports.gi.Cogl;
+const GdkPixbuf = imports.gi.GdkPixbuf;
 const GLib = imports.gi.GLib;
 const Gio = imports.gi.Gio;
 const St = imports.gi.St;
@@ -29,6 +35,10 @@ function _(str) {
 
 const PREVIEW_CHARS = 120;
 const THUMB_SIZE = 48;
+// The viewer lays text out synchronously in the Cinnamon process: show at
+// most this much of a large entry.
+const VIEW_CHARS = 100000;
+const SCROLL_STEP = 40;
 
 var previewText = function (text, max = PREVIEW_CHARS) {
     let s = text.length > 4 * max ? text.slice(0, 4 * max) : text;
@@ -79,7 +89,8 @@ class Row {
             box.add_child(label(entry.width ? _('Image %d×%d').format(entry.width, entry.height) : _('Image'),
                 'wayclip-row-label', true));
         } else {
-            box.add_child(label(previewText(entry.text), 'wayclip-row-label', true));
+            this._text = label(previewText(entry.text), 'wayclip-row-label', true);
+            box.add_child(this._text);
         }
 
         // Also what the other selection holds right now.
@@ -95,6 +106,39 @@ class Row {
                 n > 1 ? `${n}` : null));
         }
 
+        if (entry.kind === 'image') {
+            this._viewButton = this._button('wayclip-view-symbolic', 14, 'wayclip-view-button',
+                () => this._win.showViewer(this));
+            box.add_child(this._viewButton);
+            this._setViewable(!entry.width || Math.max(entry.width, entry.height) > THUMB_SIZE);
+        } else if (entry.kind === 'text') {
+            this._viewButton = this._button('wayclip-view-symbolic', 14, 'wayclip-view-button',
+                () => this._win.showViewer(this));
+            box.add_child(this._viewButton);
+            this._setViewable(previewText(entry.text) !== entry.text.trim());
+            // A short line can still be cut off by the column width. Check
+            // after the layout pass: changing actors inside it upsets Clutter.
+            if (!this.viewable) {
+                let pending = 0;
+                const ct = this._text.clutter_text;
+                ct.connect('notify::allocation', () => {
+                    if (pending)
+                        return;
+                    pending = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                        pending = 0;
+                        const layout = ct.get_layout();
+                        this._setViewable(layout !== null && layout.is_ellipsized());
+                        return GLib.SOURCE_REMOVE;
+                    });
+                });
+                ct.connect('destroy', () => {
+                    if (pending)
+                        GLib.source_remove(pending);
+                    pending = 0;
+                });
+            }
+        }
+
         box.add_child(this._button('window-close-symbolic', 12, 'wayclip-delete',
             () => this._win.deleteRow(this)));
 
@@ -105,6 +149,16 @@ class Row {
             this._draggable = DND.makeDraggable(this.actor, { restoreOnSuccess: false });
             this._draggable.connect('drag-end', () => this._win.clearDropHighlight());
         }
+    }
+
+    // The eye keeps its space when hidden, so that toggling it does not
+    // change the label width it depends on.
+    _setViewable(viewable) {
+        if (this.viewable === viewable)
+            return;
+        this.viewable = viewable;
+        this._viewButton.opacity = viewable ? 255 : 0;
+        this._viewButton.reactive = viewable;
     }
 
     // A small button inside the row. It handles its own press, so it neither
@@ -178,6 +232,7 @@ var ClipWindow = class ClipWindow {
         this._backdrop = null;
         this._refreshId = 0;
         this._dropActor = null;
+        this._viewer = null;
         this.merged = false;
         this.dragMoves = false;
     }
@@ -243,6 +298,7 @@ var ClipWindow = class ClipWindow {
         const backdrop = this._backdrop;
         this._backdrop = null;
         this._dropActor = null;
+        this._viewer = null;
         this._columns = [];
         Main.popModal(backdrop);
         backdrop.destroy();
@@ -291,7 +347,7 @@ var ClipWindow = class ClipWindow {
             hints.push(model.dragMoves ? _('Drag: move to the other clipboard') : _('Drag: copy to the other clipboard'));
         if (model.columns[0].qrEnabled)
             hints.push(_('Q: add codes from the image'));
-        hints.push(_('Del: delete'), _('Esc: close'));
+        hints.push(_('V: show in full'), _('Del: delete'), _('Esc: close'));
         header.add_child(label(hints.join(' · '), 'wayclip-hint'));
 
         const settings = new St.Button({
@@ -401,6 +457,201 @@ var ClipWindow = class ClipWindow {
         }
     }
 
+    // ---- viewer ------------------------------------------------------------
+
+    // The whole text of an entry, over the window. A child of the backdrop,
+    // not of the dialog, so that a redraw of the lists keeps it.
+    showViewer(row) {
+        const kind = row.entry.kind;
+        if (!this.isOpen || this._viewer || (kind !== 'text' && kind !== 'image'))
+            return;
+        const monitor = Main.layoutManager.currentMonitor;
+
+        const scrim = new St.Widget({
+            style_class: 'wayclip-viewer-scrim',
+            reactive: true,
+            x: 0, y: 0,
+            width: global.stage.width,
+            height: global.stage.height,
+        });
+        scrim.connect('button-press-event', (actor, event) => {
+            if (event.get_source() === scrim)
+                this.closeViewer();
+            return Clutter.EVENT_STOP;
+        });
+
+        const box = new St.BoxLayout({ style_class: 'wayclip-viewer', vertical: true, reactive: true });
+        scrim.add_child(box);
+
+        const top = new St.BoxLayout({ style_class: 'wayclip-top', x_expand: true });
+        const header = new St.BoxLayout({ style_class: 'wayclip-header', vertical: true, x_expand: true });
+        const titleBox = new St.BoxLayout({ style_class: 'wayclip-title-box' });
+        titleBox.add_child(icon('wayclip-view-symbolic', 18, 'wayclip-title-icon'));
+        const titleLabel = label(_('Whole text'), 'wayclip-title');
+        titleBox.add_child(titleLabel);
+        header.add_child(titleBox);
+        header.add_child(label([_('Enter: set and close'), _('Esc: back')].join(' · '), 'wayclip-hint'));
+        top.add_child(header);
+
+        const use = new St.Button({
+            style_class: 'wayclip-viewer-use',
+            can_focus: false,
+            label: _('Set and close'),
+        });
+        Clutter.Actor.prototype.set_y_align.call(use, Clutter.ActorAlign.START);
+        use.connect('clicked', () => this.activateRow(row));
+        top.add_child(use);
+
+        const closeButton = new St.Button({
+            style_class: 'wayclip-settings-button',
+            can_focus: false,
+            child: icon('window-close-symbolic', 16),
+        });
+        Clutter.Actor.prototype.set_y_align.call(closeButton, Clutter.ActorAlign.START);
+        closeButton.connect('clicked', () => this.closeViewer());
+        top.add_child(closeButton);
+        box.add_child(top);
+
+        if (kind === 'image') {
+            this._fillImageViewer(box, titleLabel, row.entry, monitor);
+            this._backdrop.add_child(scrim);
+            // Sized by its content: place it once it is on the stage and
+            // has its style.
+            const [, width] = box.get_preferred_width(-1);
+            const [, height] = box.get_preferred_height(width);
+            box.set_position(monitor.x + Math.round((monitor.width - width) / 2),
+                             monitor.y + Math.round((monitor.height - height) / 2));
+            this._viewer = { actor: scrim, scroll: null, row };
+            this.rowFocused(row);
+            return;
+        }
+
+        const text = row.entry.text;
+        if (text.length > VIEW_CHARS) {
+            box.add_child(label(_('Showing the first %s of %s characters.')
+                .format(VIEW_CHARS.toLocaleString(), text.length.toLocaleString()), 'wayclip-viewer-note'));
+        }
+
+        const scroll = new St.ScrollView({
+            style_class: 'wayclip-viewer-scroll',
+            x_expand: true, y_expand: true,
+            hscrollbar_policy: St.PolicyType.NEVER,
+            vscrollbar_policy: St.PolicyType.AUTOMATIC,
+        });
+        const content = new St.BoxLayout({ vertical: true, x_expand: true });
+        const body = new St.Label({
+            text: text.length > VIEW_CHARS ? text.slice(0, VIEW_CHARS) : text,
+            style_class: 'wayclip-viewer-text',
+            x_expand: true,
+        });
+        body.clutter_text.line_wrap = true;
+        body.clutter_text.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
+        body.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
+        content.add_child(body);
+        scroll.add_actor(content);
+        box.add_child(scroll);
+
+        const width = Math.round(Math.min(1100, monitor.width * 0.8));
+        const height = Math.round(monitor.height * 0.85);
+        box.set_size(width, height);
+        box.set_position(monitor.x + Math.round((monitor.width - width) / 2),
+                         monitor.y + Math.round((monitor.height - height) / 2));
+
+        this._backdrop.add_child(scrim);
+        this._viewer = { actor: scrim, scroll, row };
+        this.rowFocused(row);
+    }
+
+    // The image at its own size, or scaled down to fit the monitor. Decoded
+    // here, once, at the size it is shown at.
+    _fillImageViewer(box, titleLabel, entry, monitor) {
+        const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+        const maxW = Math.round(monitor.width * 0.9) - 50;
+        const maxH = Math.round(monitor.height * 0.85) - 140;
+        let actor;
+        try {
+            const stream = Gio.MemoryInputStream.new_from_bytes(entry.bytes);
+            let pix = GdkPixbuf.Pixbuf.new_from_stream(stream, null);
+            stream.close(null);
+            const w = pix.get_width(), h = pix.get_height();
+            titleLabel.text = _('Image %d×%d').format(w, h);
+            const f = Math.min(1, maxW * scale / w, maxH * scale / h);
+            const pw = Math.max(1, Math.round(w * f)), ph = Math.max(1, Math.round(h * f));
+            if (f < 1) {
+                pix = pix.scale_simple(pw, ph, GdkPixbuf.InterpType.BILINEAR);
+                box.add_child(label(_('Scaled down to fit the screen.'), 'wayclip-viewer-note'));
+            }
+            const content = St.ImageContent.new_with_preferred_size(pw, ph);
+            content.set_bytes(pix.read_pixel_bytes(),
+                pix.get_has_alpha() ? Cogl.PixelFormat.RGBA_8888 : Cogl.PixelFormat.RGB_888,
+                pw, ph, pix.get_rowstride());
+            actor = new Clutter.Actor({ content, width: pw / scale, height: ph / scale });
+        } catch (e) {
+            global.logError(`wayclip: image viewer: ${e.message}`);
+            titleLabel.text = _('Image');
+            actor = new St.Icon({ gicon: Gio.BytesIcon.new(entry.bytes),
+                                  icon_size: Math.min(maxW, maxH, 512) });
+        }
+        box.add_child(new St.Bin({ style_class: 'wayclip-viewer-image', child: actor,
+                                   x_expand: true, y_expand: true }));
+    }
+
+    closeViewer() {
+        if (!this._viewer)
+            return;
+        this._viewer.actor.destroy();
+        this._viewer = null;
+        this._focusRow(this._focus.col, this._focus.row, false);
+    }
+
+    _scrollViewer(delta) {
+        if (!this._viewer.scroll)
+            return;
+        const adj = this._viewer.scroll.get_vscroll_bar().get_adjustment();
+        if (delta === 'page-up' || delta === 'page-down') {
+            const page = Math.max(SCROLL_STEP, adj.page_size - SCROLL_STEP);
+            delta = delta === 'page-up' ? -page : page;
+        }
+        adj.value = Math.max(adj.lower, Math.min(adj.value + delta, adj.upper - adj.page_size));
+    }
+
+    // Keys while the viewer is open. Everything is taken, so that nothing
+    // reaches the rows underneath.
+    _viewerKey(event) {
+        switch (event.get_key_symbol()) {
+        case Clutter.KEY_Escape:
+        case Clutter.KEY_v:
+        case Clutter.KEY_V:
+        case Clutter.KEY_F3:
+            this.closeViewer();
+            break;
+        case Clutter.KEY_Return:
+        case Clutter.KEY_KP_Enter:
+            this.activateRow(this._viewer.row);
+            break;
+        case Clutter.KEY_Up:
+            this._scrollViewer(-SCROLL_STEP);
+            break;
+        case Clutter.KEY_Down:
+            this._scrollViewer(SCROLL_STEP);
+            break;
+        case Clutter.KEY_Page_Up:
+            this._scrollViewer('page-up');
+            break;
+        case Clutter.KEY_Page_Down:
+        case Clutter.KEY_space:
+            this._scrollViewer('page-down');
+            break;
+        case Clutter.KEY_Home:
+            this._scrollViewer(-Infinity);
+            break;
+        case Clutter.KEY_End:
+            this._scrollViewer(Infinity);
+            break;
+        }
+        return Clutter.EVENT_STOP;
+    }
+
     // ---- keyboard ----------------------------------------------------------
 
     rowFocused(row) {
@@ -449,6 +700,8 @@ var ClipWindow = class ClipWindow {
     _onCapturedEvent(actor, event) {
         if (event.type() !== Clutter.EventType.KEY_PRESS)
             return Clutter.EVENT_PROPAGATE;
+        if (this._viewer)
+            return this._viewerKey(event);
 
         const { col, row } = this._focus;
         const ncols = this._columns.length;
@@ -494,6 +747,14 @@ var ClipWindow = class ClipWindow {
             const r = this._currentRow();
             if (r)
                 this.addCodes(r);
+            return Clutter.EVENT_STOP;
+        }
+        case Clutter.KEY_v:
+        case Clutter.KEY_V:
+        case Clutter.KEY_F3: {
+            const r = this._currentRow();
+            if (r)
+                this.showViewer(r);
             return Clutter.EVENT_STOP;
         }
         case Clutter.KEY_Delete:
