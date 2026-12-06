@@ -107,8 +107,12 @@ are covered as well.
   The viewer is a child of the backdrop, so list redraws keep it, and it
   shows at most 100 000 characters, because the layout runs synchronously in
   the Cinnamon process. Images larger than the thumbnail get the eye too.
-  The viewer decodes the PNG with GdkPixbuf once, scales it down to fit the
-  monitor (never up) and shows it as `St.ImageContent`.
+- **Images in the window** (thumbnails and the viewer) are decoded with
+  `GdkPixbuf.Pixbuf.new_from_stream_at_scale_async` at the size they are
+  shown at (never scaled up) and drawn as `St.ImageContent`. Not through a
+  `Gio.BytesIcon`: St.TextureCache loads a GIcon into a square and stretches
+  anything that is not square. Thumbnails are kept per entry (`WeakMap`), a
+  decode still running when its actor goes away is cancelled.
 - **Settings quirks.** Cinnamon's settings dialog can only hide or show rows
   (`dependency`, also `!key`), not grey them out. `"type": "custom"` loads
   `settings_widgets.py` into the dialog, but the JS side cannot `bind` such a
