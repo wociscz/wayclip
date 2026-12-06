@@ -99,6 +99,14 @@ are covered as well.
   Cinnamon's DND module; each column is a drop target. Redraws are deferred
   (idle, or a 150 ms timer during a drag) because they destroy the row whose
   handler triggered them.
+- **Whole text viewer.** A text row gets the eye button when its preview is
+  shortened (over 120 characters or several lines) or Pango ellipsizes it to
+  the column width. The ellipsis check runs in an idle after allocation:
+  changing actors inside the layout pass makes Clutter warn. The eye keeps
+  its space when hidden (opacity), so the label width does not depend on it.
+  The viewer is a child of the backdrop, so list redraws keep it, and it
+  shows at most 100 000 characters, because the layout runs synchronously in
+  the Cinnamon process.
 - **Settings quirks.** Cinnamon's settings dialog can only hide or show rows
   (`dependency`, also `!key`), not grey them out. `"type": "custom"` loads
   `settings_widgets.py` into the dialog, but the JS side cannot `bind` such a
