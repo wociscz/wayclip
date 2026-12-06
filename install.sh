@@ -20,8 +20,12 @@ is_loaded() {
         | grep -q yes
 }
 
+# GJS caches the xlet's importer with the directory it was first loaded from.
+# When the applet moves between /usr/share (the .deb) and ~/.local (this
+# script), point that importer at the directory Cinnamon will load now.
 reload_applet() {
-    cinnamon_eval "(function(){let E=imports.ui.extension; E.reloadExtension(\"$UUID\", E.Type.APPLET); return \"ok\";})()" >/dev/null
+    local dir="${1:-$TARGET}"
+    cinnamon_eval "(function(){let o=imports.searchPath.slice();try{imports.searchPath=[\"$(dirname "$dir")\"];imports[\"$UUID\"].searchPath=[\"$dir\"];}catch(e){}finally{imports.searchPath=o;}let E=imports.ui.extension; E.reloadExtension(\"$UUID\", E.Type.APPLET); return \"ok\";})()" >/dev/null
 }
 
 case "${1:-}" in
@@ -36,7 +40,12 @@ case "${1:-}" in
 --remove)
     rm -rf "$TARGET"
     rm -f "$HOME"/.local/share/locale/*/LC_MESSAGES/"$UUID".mo
-    echo "removed $TARGET (remove the applet from the panel too, if it is still there)"
+    if [ -d "/usr/share/cinnamon/applets/$UUID" ] && is_loaded; then
+        reload_applet "/usr/share/cinnamon/applets/$UUID"
+        echo "removed $TARGET; the system copy (.deb) is loaded now"
+    else
+        echo "removed $TARGET (remove the applet from the panel too, if it is still there)"
+    fi
     ;;
 "")
     for f in "$REPO"/applet/*.js; do node --check "$f"; done
