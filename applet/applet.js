@@ -148,12 +148,13 @@ class WayclipApplet extends Applet.IconApplet {
         this._window = new ClipWindow.ClipWindow(this);
 
         // zbarimg (zbar-tools) can be installed or removed at any time. Watch
-        // its path with a file monitor (inotify), not by checking repeatedly.
-        this._zbarimg = GLib.find_program_in_path('zbarimg');
-        const zbarFile = Gio.File.new_for_path(this._zbarimg || '/usr/bin/zbarimg');
+        // where the package puts it with a file monitor (inotify), not by
+        // checking repeatedly. The lookup itself is asynchronous.
+        this._zbarimg = null;
+        const zbarFile = Gio.File.new_for_path('/usr/bin/zbarimg');
         this._zbarMonitor = zbarFile.monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, null);
         this._zbarMonitor.connect('changed', () => this._onQrAvailabilityChanged());
-        this.zbar_available = this._zbarimg !== null;    // shown/hidden in the settings dialog
+        this._onQrAvailabilityChanged();
 
         this._selection = global.display.get_selection();
         this._ownerChangedId = this._selection.connect('owner-changed',
@@ -161,7 +162,7 @@ class WayclipApplet extends Applet.IconApplet {
 
         this._bindHotkey();
         this._updateIcon();
-        this._log(`started, zbarimg=${this._zbarimg || 'missing'}`);
+        this._log('started');
 
         // Pick up what the selections hold right now, so that the window can
         // highlight it before the next copy.
@@ -228,7 +229,8 @@ class WayclipApplet extends Applet.IconApplet {
                 this._window.close();
                 return;
             }
-            if (Main.actionMode === Cinnamon.ActionMode.SYSTEM_MODAL)
+            const mode = Main.actionMode;
+            if (mode === Cinnamon.ActionMode.SYSTEM_MODAL)
                 return;
             if (this.menu.isOpen)
                 this.menu.close();
@@ -700,15 +702,19 @@ class WayclipApplet extends Applet.IconApplet {
 
     // zbarimg appeared or vanished, or the setting changed.
     _onQrAvailabilityChanged() {
-        this._zbarimg = GLib.find_program_in_path('zbarimg');
-        const available = this._zbarimg !== null;
-        if (this.zbar_available !== available) {
-            this.zbar_available = available;
-            this._log(`zbarimg ${available ? 'available' : 'missing'}`);
-        }
-        if (this._qrEnabled())
-            this._decodePending();
-        this._changed();
+        Cinnamon.find_program_in_path('zbarimg', path => {
+            if (this._destroyed)
+                return;
+            this._zbarimg = path || null;
+            const available = this._zbarimg !== null;
+            if (this.zbar_available !== available) {
+                this.zbar_available = available;    // shown/hidden in the settings dialog
+                this._log(`zbarimg ${available ? 'available' : 'missing'}`);
+            }
+            if (this._qrEnabled())
+                this._decodePending();
+            this._changed();
+        });
     }
 
     // Images captured while detection was off or zbarimg missing.
