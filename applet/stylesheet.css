@@ -46,7 +46,7 @@
 
 .wayclip-row {
     border-radius: 6px;
-    padding: 6px 10px 6px 6px;
+    padding: 6px 10px;
     color: #e1e1e1;
 }
 .wayclip-row:hover { background-color: #303036; }
@@ -57,7 +57,6 @@
 .wayclip-row-current:focus,
 .wayclip-row-current.wayclip-row-selected { background-color: rgba(197, 160, 124, 0.34); }
 .wayclip-row-box { spacing: 6px; }
-.wayclip-current-mark { color: #c5a07c; }
 .wayclip-other-mark { color: #c5a07c; }
 .wayclip-files-mark { spacing: 2px; color: #c5a07c; }
 .wayclip-clock { color: #c5a07c; width: 14px; height: 14px; }

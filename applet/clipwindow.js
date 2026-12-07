@@ -436,10 +436,6 @@ class Row {
         const box = new St.BoxLayout({ style_class: 'wayclip-row-box', x_expand: true });
         this.actor.set_child(box);
 
-        // The mark keeps its space when hidden so that texts line up.
-        const mark = icon('object-select-symbolic', 16, 'wayclip-current-mark');
-        mark.opacity = isCurrent ? 255 : 0;
-        box.add_child(mark);
 
         this._blurs = [];
         if (entry.kind === 'expired') {
@@ -1512,7 +1508,7 @@ var ClipWindow = class ClipWindow {
         this._dropping = true;
         for (const r of leaving)
             this._shrinkRow(r);
-        this._glide(dragActor, gap.actor, () => {
+        this._glide(dragActor, gap.actor, row.actor, () => {
             this._dropping = false;
             if (this.isOpen)
                 this._build();
@@ -1532,7 +1528,14 @@ var ClipWindow = class ClipWindow {
     // above it shrink), so the target is read on every frame. The actor is
     // taken from the drag (moved into the window, where the drag does not
     // destroy it) and fades out over the row the redraw puts there.
-    _glide(actor, target, done) {
+    // The content of the drag actor ends where the content of the row will
+    // be: its own padding and border against the row's padding.
+    _glide(actor, target, rowActor, done) {
+        const inset = (node, side) => node.get_padding(side) + node.get_border_width(side);
+        const dragNode = actor.get_theme_node();
+        const rowNode = rowActor.get_theme_node();
+        const dx = inset(rowNode, St.Side.LEFT) - inset(dragNode, St.Side.LEFT);
+        const dy = inset(rowNode, St.Side.TOP) - inset(dragNode, St.Side.TOP);
         let [sx, sy] = actor.get_transformed_position();
         if (!Number.isFinite(sx) || !Number.isFinite(sy))
             [sx, sy] = [actor.x, actor.y];
@@ -1555,7 +1558,7 @@ var ClipWindow = class ClipWindow {
             if (!targetGone) {
                 const [x, y] = target.get_transformed_position();
                 if (Number.isFinite(x) && Number.isFinite(y))
-                    [tx, ty] = [x, y];
+                    [tx, ty] = [x + dx, y + dy];
             }
             const p = timeline.get_progress();
             actor.set_position(Math.round(sx + (tx - sx) * p), Math.round(sy + (ty - sy) * p));
