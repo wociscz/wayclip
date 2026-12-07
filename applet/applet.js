@@ -894,7 +894,8 @@ class WayclipApplet extends Applet.IconApplet {
 
     // A drag in the window: a copy of entry goes in front of the entry with
     // key beforeKey (null: at the end) and into the selection of that
-    // column. A favorite stays a favorite (always a copy).
+    // column. A favorite stays a favorite (always a copy). Within one column
+    // the entry only moves.
     windowTransfer(entry, fromKey, toKey, beforeKey = null) {
         if (toKey === 'favorites') {
             this.windowAddFavorite(entry, beforeKey);
@@ -902,6 +903,15 @@ class WayclipApplet extends Applet.IconApplet {
         }
         if (this._isExpired(entry))
             return;
+        if (fromKey === toKey) {
+            // Another place in the same column: only the order changes. In
+            // the merged view the entry stays in the list it is in.
+            const k = toKey !== 'merged' ? toKey
+                : this._hist.clipboard.some(e => e.key === entry.key) ? 'clipboard' : 'primary';
+            this._place(k, entry, beforeKey);
+            this._log(`window: moved within ${toKey}`);
+            return;
+        }
         const k = toKey === 'merged' ? 'clipboard' : toKey;
         const stored = this._place(k, copyEntry(entry), beforeKey);
         if (fromKey === 'favorites') {

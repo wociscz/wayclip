@@ -102,7 +102,8 @@ Chování:
 - [x] V oblíbených není žádná položka označená jako aktuální.
 - [x] Přetažení (i mezi schránkami) vloží položku tam, kam ji pustím.
       Řádky jí animovaně udělají místo, u okraje seznam roluje.
-- [x] Oblíbené jde přetažením řadit.
+- [x] Přetažením jde řadit oblíbené i sloupce schránek (i sloučený).
+- [x] Puštěná položka plynule dojede na místo, pak se seznam překreslí.
 - [x] Přetažení z oblíbených i do nich okno nezavře. Oblíbená
       přetažená na sloupec se tam vloží jako kopie a nastaví do té
       schránky.

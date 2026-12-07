@@ -91,8 +91,16 @@ are covered as well.
   one shrinks away. The place is computed from the rows' own heights, not
   from where they are drawn, so the gap does not move the place it marks.
   Near the top or bottom edge a timer scrolls the list, because a drag sends
-  no motion while the pointer rests. After a drop the redraw replaces the
-  gap with the entry.
+  no motion while the pointer rests. A drop changes the data at once
+  (`_localChange`, no redraw), takes the drag actor from the drag (moved into
+  the window, where DND does not destroy it) and glides it into the gap with
+  a `Clutter.Timeline` that reads the gap's position on every frame, because
+  the rows the entry leaves (its old place, the source column when it
+  moves, the same content in the target) shrink meanwhile. Only then the
+  lists are redrawn, and every row is already where the redraw puts it.
+  Other redraws wait until then. Within one column only the order changes,
+  no selection is set. Thumbnails are cached by the image bytes, which
+  copies share, so a copied image does not blink while it decodes.
 - **Owner gone.** When the clipboard owner disappears (application closed),
   the last recorded entry is offered again (`restore-on-owner-loss`).
   Content skipped as sensitive is never restored.
@@ -228,7 +236,7 @@ are covered as well.
   `GdkPixbuf.Pixbuf.new_from_stream_at_scale_async` at the size they are
   shown at (never scaled up) and drawn as `St.ImageContent`. Not through a
   `Gio.BytesIcon`: St.TextureCache loads a GIcon into a square and stretches
-  anything that is not square. Thumbnails are kept per entry (`WeakMap`), a
+  anything that is not square. Thumbnails are kept per image bytes (`WeakMap`), a
   decode still running when its actor goes away is cancelled.
 - **Settings quirks.** Cinnamon's settings dialog can only hide or show rows
   (`dependency`, also `!key`), not grey them out. `"type": "custom"` loads

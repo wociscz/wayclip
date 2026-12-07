@@ -58,6 +58,8 @@ const SCROLL_STEP = 40;
 // Removing a row: fade out, then close the gap.
 const FADE_MS = 120;
 const COLLAPSE_MS = 160;
+// A dropped entry glides into its place.
+const DROP_MS = 200;
 // The favorites tab, and how fast the panel slides out and how long it
 // waits before it slides back.
 const FAV_TAB_WIDTH = 28;
@@ -394,14 +396,15 @@ function thumbnail(entry) {
         image.set_position(Math.floor((THUMB_SIZE - w) / 2), Math.floor((THUMB_SIZE - h) / 2));
     };
     const scale = scaleFactor();
-    const cached = thumbnails.get(entry);
+    // Copies of an entry share its bytes, and so its thumbnail.
+    const cached = thumbnails.get(entry.bytes);
     if (cached && cached.scale === scale) {
         const image = new Clutter.Actor({ content: cached.content });
         place(image, cached.width, cached.height);
         slot.add_child(image);
     } else {
         const image = imageActor(entry, THUMB_SIZE, THUMB_SIZE, (content, width, height) => {
-            thumbnails.set(entry, { scale, content, width, height });
+            thumbnails.set(entry.bytes, { scale, content, width, height });
             place(image, width, height);
         });
         slot.add_child(image);
@@ -671,11 +674,11 @@ class ColumnDropTarget {
     _accepts(source) {
         if (!source || !source.isWayclipRow)
             return false;
-        // The favorites can also be put in another order.
-        if (this.key === 'favorites')
-            return source.colKey === 'favorites' || this._win.canAddFavorite(source.entry);
+        // Every column can also be put in another order.
         if (source.colKey === this.key)
-            return false;
+            return true;
+        if (this.key === 'favorites')
+            return this._win.canAddFavorite(source.entry);
         // A favorite can go into any column; the merged column takes
         // nothing else.
         return source.colKey === 'favorites' || !this._win.merged;
@@ -687,7 +690,8 @@ class ColumnDropTarget {
         this._win.setDropHighlight(this.actor);
         this._win.showDropGap(this.key, source);
         // Favorites are always copied, in both directions.
-        const copy = !this._win.dragMoves || this.key === 'favorites' || source.colKey === 'favorites';
+        const copy = source.colKey !== this.key &&
+            (!this._win.dragMoves || this.key === 'favorites' || source.colKey === 'favorites');
         return copy ? DND.DragMotionResult.COPY_DROP : DND.DragMotionResult.MOVE_DROP;
     }
 
@@ -696,11 +700,11 @@ class ColumnDropTarget {
         this._win.hideDropGap();
     }
 
-    acceptDrop(source) {
+    acceptDrop(source, dragActor) {
         this._win.clearDropHighlight();
         if (!this._accepts(source))
             return false;
-        this._win.transfer(source, this.key);
+        this._win.drop(source, this.key, dragActor);
         return true;
     }
 }
@@ -721,10 +725,10 @@ class FavoritesTabDropTarget {
         return this._accepts(source) ? DND.DragMotionResult.COPY_DROP : DND.DragMotionResult.NO_DROP;
     }
 
-    acceptDrop(source) {
+    acceptDrop(source, dragActor) {
         if (!this._accepts(source))
             return false;
-        this._win.transfer(source, 'favorites');
+        this._win.drop(source, 'favorites', dragActor);
         return true;
     }
 }
@@ -751,6 +755,8 @@ var ClipWindow = class ClipWindow {
         this._dragMonitor = null;
         this._gap = null;
         this._gapScrollTimer = 0;
+        this._dropping = false;
+        this._flight = null;
     }
 
     get isOpen() {
@@ -854,6 +860,11 @@ var ClipWindow = class ClipWindow {
             GLib.source_remove(this._gapScrollTimer);
             this._gapScrollTimer = 0;
         }
+        if (this._flight) {
+            this._flight.stop();
+            this._flight = null;
+        }
+        this._dropping = false;
         this._gap = null;
         if (this._searching)
             this._lastQuery = this._entry.text || this._keptQuery || '';
@@ -885,7 +896,7 @@ var ClipWindow = class ClipWindow {
             this._refreshId = 0;
             if (!this.isOpen)
                 return GLib.SOURCE_REMOVE;
-            if (DND.isDragging() || this._columns.some(c => c.rows.some(r => r.removing)))
+            if (DND.isDragging() || this._dropping || this._columns.some(c => c.rows.some(r => r.removing)))
                 this._refreshId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 150, run);
             else
                 this._build();
@@ -1296,10 +1307,10 @@ var ClipWindow = class ClipWindow {
         this.clearDropHighlight();
         if (!this.isOpen)
             return;
-        if (success)
-            this.refresh();
-        else
+        if (!success)
             this.hideDropGap();
+        else if (!this._dropping)
+            this.refresh();
         this._dragging = false;
         this._favDrag = false;
         if (this._favTab) {
@@ -1474,8 +1485,105 @@ var ClipWindow = class ClipWindow {
         this.refresh();
     }
 
-    // A drop: the entry goes where the gap is. A drop on the favorites tab
-    // (no gap) puts it on top.
+    // A drop. The data changes at once, but the lists are redrawn only when
+    // the dragged actor has glided into the gap, and the rows the entry
+    // leaves (its old place in the same column, the other column when it
+    // moves, the same content already in the target) have shrunk away. Then
+    // the redraw puts every row where it already is. Without a gap (the
+    // favorites tab) it is a plain redraw.
+    drop(row, toKey, dragActor) {
+        const gap = this._gap && this._gap.column.key === toKey ? this._gap : null;
+        if (!gap || !dragActor) {
+            this.transfer(row, toKey);
+            this.refresh();
+            return;
+        }
+        const moves = row.colKey === toKey ||
+            (this.dragMoves && row.colKey !== 'favorites' && toKey !== 'favorites');
+        const leaving = gap.column.rows.filter(r => !r.removing && r.entry.key === row.entry.key);
+        if (moves && !leaving.includes(row))
+            leaving.push(row);
+        this._localChange = true;
+        try {
+            this.transfer(row, toKey);
+        } finally {
+            this._localChange = false;
+        }
+        this._dropping = true;
+        for (const r of leaving)
+            this._shrinkRow(r);
+        this._glide(dragActor, gap.actor, () => {
+            this._dropping = false;
+            if (this.isOpen)
+                this._build();
+        });
+    }
+
+    _shrinkRow(row) {
+        row.removing = true;
+        const actor = row.actor;
+        actor.reactive = false;
+        actor.clip_to_allocation = true;
+        actor.height = actor.height;
+        actor.ease({ height: 0, opacity: 0, duration: DROP_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
+    }
+
+    // Move the drag actor into the gap. The gap may move meanwhile (rows
+    // above it shrink), so the target is read on every frame. The actor is
+    // taken from the drag (moved into the window, where the drag does not
+    // destroy it) and fades out over the row the redraw puts there.
+    _glide(actor, target, done) {
+        let [sx, sy] = actor.get_transformed_position();
+        if (!Number.isFinite(sx) || !Number.isFinite(sy))
+            [sx, sy] = [actor.x, actor.y];
+        global.reparentActor(actor, this._backdrop);
+        actor.set_position(sx, sy);
+        let actorGone = false;
+        actor.connect('destroy', () => {
+            actorGone = true;
+        });
+        let targetGone = false;
+        target.connect('destroy', () => {
+            targetGone = true;
+        });
+        let [tx, ty] = [sx, sy];
+        const timeline = new Clutter.Timeline({ duration: DROP_MS });
+        timeline.set_progress_mode(Clutter.AnimationMode.EASE_OUT_QUAD);
+        timeline.connect('new-frame', () => {
+            if (!this.isOpen || actorGone)
+                return;
+            if (!targetGone) {
+                const [x, y] = target.get_transformed_position();
+                if (Number.isFinite(x) && Number.isFinite(y))
+                    [tx, ty] = [x, y];
+            }
+            const p = timeline.get_progress();
+            actor.set_position(Math.round(sx + (tx - sx) * p), Math.round(sy + (ty - sy) * p));
+        });
+        timeline.connect('completed', () => {
+            this._flight = null;
+            if (!this.isOpen)
+                return;
+            done();
+            if (actorGone)
+                return;
+            actor.set_position(tx, ty);
+            actor.ease({
+                opacity: 0,
+                duration: FADE_MS,
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+                onStopped: () => {
+                    if (!actorGone)
+                        actor.destroy();
+                },
+            });
+        });
+        this._flight = timeline;
+        timeline.start();
+    }
+
+    // The data side of a drop: the entry goes where the gap is. A drop on
+    // the favorites tab (no gap) puts it on top.
     transfer(row, toKey) {
         const gap = this._gap && this._gap.column.key === toKey ? this._gap : null;
         if (toKey === 'favorites') {

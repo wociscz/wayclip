@@ -97,7 +97,7 @@ Open the window with **Ctrl+Alt+H** or from the panel icon → *Show clipboards*
 | Open the favorites | point at the star | Tab, ← → |
 | Set a favorite in both clipboards (and close) | click | Enter / Space |
 | Copy a favorite into one clipboard | drag it onto that column | – |
-| Change the order of the favorites | drag them | – |
+| Change the order of entries | drag them within the column | – |
 | Show the whole text or a larger image | eye button | V |
 | Scroll the text, back to the list | wheel, click outside | ↑ ↓, Page Up/Down, Home/End, Esc |
 | Add the text of QR/bar codes in an image | code button | Q |
@@ -123,7 +123,7 @@ search.
 
 The order of entries is the order in which they arrived. Clicking an entry only
 makes it the active one. Copying it again moves it to the top. A dragged entry
-lands where you drop it.
+lands where you drop it, also within its own column.
 
 The panel menu has switches for tracking each clipboard and for merging them,
 plus *Clear history* and *Settings*.
