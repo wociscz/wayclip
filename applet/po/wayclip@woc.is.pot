@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: wayclip@woc.is\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:53+0100\n"
+"POT-Creation-Date: 2026-12-07 10:03+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -74,78 +74,103 @@ msgstr ""
 msgid "Wayclip – tracking off"
 msgstr ""
 
-#: clipwindow.js:184 clipwindow.js:669
+#: clipwindow.js:318 clipwindow.js:1120
 #, javascript-format
 msgid "Image %d×%d"
 msgstr ""
 
-#: clipwindow.js:184 clipwindow.js:678
+#: clipwindow.js:318 clipwindow.js:1129
 msgid "Image"
 msgstr ""
 
-#: clipwindow.js:440
-msgid "Click: set and close"
+#: clipwindow.js:665
+msgid "Type to search"
 msgstr ""
 
-#: clipwindow.js:442
-msgid "Drag: move to the other clipboard"
+#: clipwindow.js:735 clipwindow.js:987
+msgid "Enter: set and close"
 msgstr ""
 
-#: clipwindow.js:442
-msgid "Drag: copy to the other clipboard"
+#: clipwindow.js:735
+msgid "F3: show in full"
 msgstr ""
 
-#: clipwindow.js:444
-msgid "Q: add codes from the image"
-msgstr ""
-
-#: clipwindow.js:445
-msgid "V: show in full"
-msgstr ""
-
-#: clipwindow.js:445
+#: clipwindow.js:735 clipwindow.js:742
 msgid "Del: delete"
 msgstr ""
 
-#: clipwindow.js:445
+#: clipwindow.js:735
+msgid "Esc: show all"
+msgstr ""
+
+#: clipwindow.js:737
+msgid "Click: set and close"
+msgstr ""
+
+#: clipwindow.js:739
+msgid "Drag: move to the other clipboard"
+msgstr ""
+
+#: clipwindow.js:739
+msgid "Drag: copy to the other clipboard"
+msgstr ""
+
+#: clipwindow.js:741
+msgid "Q: add codes from the image"
+msgstr ""
+
+#: clipwindow.js:742
+msgid "V: show in full"
+msgstr ""
+
+#: clipwindow.js:742
+msgid "K: search"
+msgstr ""
+
+#: clipwindow.js:742
 msgid "Esc: close"
 msgstr ""
 
-#: clipwindow.js:483
+#: clipwindow.js:757
 #, javascript-format
 msgid "%s · tracking off"
 msgstr ""
 
-#: clipwindow.js:504
+#: clipwindow.js:777
 msgid "Nothing yet"
 msgstr ""
 
-#: clipwindow.js:504
+#: clipwindow.js:777
 msgid "Empty"
 msgstr ""
 
-#: clipwindow.js:585
+#: clipwindow.js:778
+msgid "No matches"
+msgstr ""
+
+#: clipwindow.js:984
 msgid "Whole text"
 msgstr ""
 
-#: clipwindow.js:588
-msgid "Enter: set and close"
-msgstr ""
-
-#: clipwindow.js:588
+#: clipwindow.js:987
 msgid "Esc: back"
 msgstr ""
 
-#: clipwindow.js:594
+#: clipwindow.js:993
 msgid "Set and close"
 msgstr ""
 
-#: clipwindow.js:626
+#: clipwindow.js:1026
+#, javascript-format
+msgid "Showing characters %s to %s of %s."
+msgstr ""
+
+#: clipwindow.js:1030
 #, javascript-format
 msgid "Showing the first %s of %s characters."
 msgstr ""
 
-#: clipwindow.js:674
+#: clipwindow.js:1125
 msgid "Scaled down to fit the screen."
 msgstr ""
 

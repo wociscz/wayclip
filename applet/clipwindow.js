@@ -12,6 +12,10 @@
 //   applet.windowTransfer(entry, fromKey, toKey) drag to the other column
 //   applet.windowDelete(entry, colKey)
 //
+// A deleted row fades out and the rows below slide up, without a redraw of
+// the lists. K starts a search: the rows are filtered while typing and the
+// matches are marked.
+//
 // A text entry whose preview does not show all of it, or an image larger than
 // its thumbnail, gets an eye button (and the V key) that opens the whole text
 // in a scrollable viewer on top, or the image as large as the screen allows.
@@ -23,6 +27,7 @@ const GLib = imports.gi.GLib;
 const Gio = imports.gi.Gio;
 const St = imports.gi.St;
 const Pango = imports.gi.Pango;
+const Meta = imports.gi.Meta;
 const Main = imports.ui.main;
 const DND = imports.ui.dnd;
 const Gettext = imports.gettext;
@@ -39,6 +44,13 @@ const THUMB_SIZE = 48;
 // most this much of a large entry.
 const VIEW_CHARS = 100000;
 const SCROLL_STEP = 40;
+// Removing a row: fade out, then close the gap.
+const FADE_MS = 120;
+const COLLAPSE_MS = 160;
+// The viewer marks at most this many matches (each one is a Pango span).
+const VIEW_MARKS = 1000;
+const MARK_OPEN = '<span background="#c5a07c" foreground="#222226">';
+const MARK_CLOSE = '</span>';
 
 var previewText = function (text, max = PREVIEW_CHARS) {
     let s = text.length > 4 * max ? text.slice(0, 4 * max) : text;
@@ -56,6 +68,125 @@ function label(text, style_class, expand = false) {
     const l = new St.Label({ text, style_class, x_expand: expand, y_align: Clutter.ActorAlign.CENTER });
     l.clutter_text.ellipsize = Pango.EllipsizeMode.END;
     return l;
+}
+
+// ---- search ---------------------------------------------------------------
+//
+// Matching ignores case and accents, and a run of white space counts as one
+// space, so "prilis zlut" finds "Příliš\nžluťoučký".
+
+function fold(s) {
+    return s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ');
+}
+
+// Folded whole texts, kept with their entries (texts never change).
+const foldedTexts = new WeakMap();
+
+function foldedText(entry) {
+    let f = foldedTexts.get(entry);
+    if (f === undefined) {
+        f = fold(entry.text);
+        foldedTexts.set(entry, f);
+    }
+    return f;
+}
+
+// fold(text) char by char, with the range [start, end) in text that each
+// folded UTF-16 unit comes from, so that a match can be marked in the
+// original.
+function foldMapped(text) {
+    let out = '';
+    const starts = [], ends = [];
+    let i = 0;
+    while (i < text.length) {
+        const cp = text.codePointAt(i);
+        const n = cp > 0xffff ? 2 : 1;
+        const ch = n === 1 ? text[i] : text.slice(i, i + 2);
+        if (/\s/.test(ch)) {
+            if (ends.length > 0 && ends[ends.length - 1] === i && out.endsWith(' '))
+                ends[ends.length - 1] = i + n;
+            else {
+                out += ' ';
+                starts.push(i);
+                ends.push(i + n);
+            }
+        } else {
+            const f = cp < 0x80 ? ch.toLowerCase() : ch.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+            for (let k = 0; k < f.length; k++) {
+                out += f[k];
+                starts.push(i);
+                ends.push(i + n);
+            }
+        }
+        i += n;
+    }
+    return { text: out, starts, ends };
+}
+
+// Up to limit start indices of q in hay, not overlapping.
+function findAll(hay, q, limit = Infinity) {
+    const hits = [];
+    let i = 0;
+    while (hits.length < limit) {
+        const j = hay.indexOf(q, i);
+        if (j < 0)
+            break;
+        hits.push(j);
+        i = j + q.length;
+    }
+    return hits;
+}
+
+function escape(s) {
+    return s ? GLib.markup_escape_text(s, -1) : '';
+}
+
+// Pango markup of text with the matches of the folded query q marked.
+// fm = foldMapped(text). Returns the markup, the number of matches, and the
+// start of the first and the end of the last one (indices into text).
+function markMatches(text, fm, q, limit = Infinity) {
+    let markup = '', pos = 0, count = 0, first = -1, last = -1;
+    for (const j of findAll(fm.text, q, limit)) {
+        const start = fm.starts[j], end = fm.ends[j + q.length - 1];
+        if (start < pos)
+            continue;
+        markup += escape(text.slice(pos, start)) + MARK_OPEN + escape(text.slice(start, end)) + MARK_CLOSE;
+        pos = end;
+        count++;
+        if (first < 0)
+            first = start;
+        last = end;
+    }
+    markup += escape(text.slice(pos));
+    return { markup, count, first, last };
+}
+
+function utf8Length(s) {
+    let n = 0;
+    for (const ch of s) {
+        const cp = ch.codePointAt(0);
+        n += cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
+    }
+    return n;
+}
+
+function codePoints(s) {
+    let n = 0;
+    for (const _ch of s)
+        n++;
+    return n;
+}
+
+function toggleClass(actor, name, on) {
+    if (on)
+        actor.add_style_class_name(name);
+    else
+        actor.remove_style_class_name(name);
+}
+
+function setPlain(lbl, text) {
+    lbl.clutter_text.use_markup = false;
+    lbl.clutter_text.text = text;
 }
 
 // ---- images ---------------------------------------------------------------
@@ -160,6 +291,9 @@ class Row {
         this.colKey = col.key;
         this.entry = entry;
         this.isWayclipRow = true;
+        // Hidden by the search, and being deleted.
+        this.matches = true;
+        this.removing = false;
 
         const isCurrent = entry.key === col.current;
         this.actor = new St.Button({
@@ -184,7 +318,8 @@ class Row {
             box.add_child(label(entry.width ? _('Image %d×%d').format(entry.width, entry.height) : _('Image'),
                 'wayclip-row-label', true));
         } else {
-            this._text = label(previewText(entry.text), 'wayclip-row-label', true);
+            this._preview = previewText(entry.text);
+            this._text = label(this._preview, 'wayclip-row-label', true);
             box.add_child(this._text);
         }
 
@@ -196,9 +331,10 @@ class Row {
         this.hasCodes = col.qrEnabled && entry.kind === 'image' && Array.isArray(entry.qr) && entry.qr.length > 0;
         if (this.hasCodes) {
             const n = entry.qr.length;
-            box.add_child(this._button('wayclip-qr-symbolic', 14, 'wayclip-qr-button',
+            this._qrButton = this._button('wayclip-qr-symbolic', 14, 'wayclip-qr-button',
                 () => this._win.addCodes(this),
-                n > 1 ? `${n}` : null));
+                n > 1 ? `${n}` : null);
+            box.add_child(this._qrButton);
         }
 
         if (entry.kind === 'image') {
@@ -210,28 +346,18 @@ class Row {
             this._viewButton = this._button('wayclip-view-symbolic', 14, 'wayclip-view-button',
                 () => this._win.showViewer(this));
             box.add_child(this._viewButton);
-            this._setViewable(previewText(entry.text) !== entry.text.trim());
-            // A short line can still be cut off by the column width. Check
-            // after the layout pass: changing actors inside it upsets Clutter.
-            if (!this.viewable) {
-                let pending = 0;
-                const ct = this._text.clutter_text;
-                ct.connect('notify::allocation', () => {
-                    if (pending)
-                        return;
-                    pending = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
-                        pending = 0;
-                        const layout = ct.get_layout();
-                        this._setViewable(layout !== null && layout.is_ellipsized());
-                        return GLib.SOURCE_REMOVE;
-                    });
-                });
-                ct.connect('destroy', () => {
-                    if (pending)
-                        GLib.source_remove(pending);
-                    pending = 0;
-                });
-            }
+            this._long = this._preview !== entry.text.trim();
+            this._setViewable(this._long);
+            // A short line can still be cut off by the column width, and so
+            // can a match in it. Check after the layout pass: changing actors
+            // inside it upsets Clutter.
+            this._checkId = 0;
+            this._text.clutter_text.connect('notify::allocation', () => this._queueCheck());
+            this._text.clutter_text.connect('destroy', () => {
+                if (this._checkId)
+                    GLib.source_remove(this._checkId);
+                this._checkId = 0;
+            });
         }
 
         box.add_child(this._button('window-close-symbolic', 12, 'wayclip-delete',
@@ -246,6 +372,10 @@ class Row {
         }
     }
 
+    get shown() {
+        return this.matches && !this.removing;
+    }
+
     // The eye keeps its space when hidden, so that toggling it does not
     // change the label width it depends on.
     _setViewable(viewable) {
@@ -254,6 +384,92 @@ class Row {
         this.viewable = viewable;
         this._viewButton.opacity = viewable ? 255 : 0;
         this._viewButton.reactive = viewable;
+    }
+
+    _queueCheck() {
+        if (this._checkId)
+            return;
+        this._checkId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            this._checkId = 0;
+            this._checkLayout();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _checkLayout() {
+        if (!this.actor.mapped)
+            return;
+        const ct = this._text.clutter_text;
+        const layout = ct.get_layout();
+        const ellipsized = layout !== null && layout.is_ellipsized();
+        if (!this._long)
+            this._setViewable(ellipsized);
+        this._cutMatch = ellipsized && this._lastMark > 0 && this._markCutOff(layout);
+        this._updateMarks();
+    }
+
+    // Does the ellipsis hide the end of the last marked match?
+    _markCutOff(layout) {
+        const width = layout.get_width();
+        if (width < 0)
+            return false;
+        const whole = layout.copy();
+        whole.set_ellipsize(Pango.EllipsizeMode.NONE);
+        whole.set_width(-1);
+        const end = whole.index_to_pos(utf8Length(this._preview.slice(0, this._lastMark)));
+        const dots = layout.copy();
+        dots.set_attributes(null);
+        dots.set_ellipsize(Pango.EllipsizeMode.NONE);
+        dots.set_width(-1);
+        dots.set_text('…', -1);
+        const [dotsWidth] = dots.get_size();
+        return end.x > width - dotsWidth;
+    }
+
+    // Filter and mark by the folded query q ('' shows everything). Returns
+    // whether the row matches.
+    setSearch(q) {
+        this._q = q;
+        this._hiddenMatch = false;
+        this._lastMark = 0;
+        this._qrMatch = false;
+        if (this.entry.kind === 'image') {
+            this.matches = !q || (this.hasCodes && this.entry.qr.some(c => fold(c).includes(q)));
+            this._qrMatch = !!q && this.matches;
+        } else if (this.entry.kind === 'text') {
+            this.matches = !q || foldedText(this.entry).includes(q);
+            if (q && this.matches) {
+                if (!this._previewFold)
+                    this._previewFold = foldMapped(this._preview);
+                const m = markMatches(this._preview, this._previewFold, q);
+                this._text.clutter_text.set_markup(m.markup);
+                this._lastMark = m.last;
+                // More matches in the whole text than in the preview.
+                this._hiddenMatch = findAll(foldedText(this.entry), q, m.count + 1).length > m.count;
+            } else if (this._text.clutter_text.use_markup) {
+                setPlain(this._text, this._preview);
+            }
+            this._cutMatch = false;
+            if (q && this.matches)
+                this._queueCheck();
+        } else {
+            this.matches = !q;
+        }
+        this._updateMarks();
+        return this.matches;
+    }
+
+    // The eye (or the code button) is marked when a match is not visible
+    // in the row itself.
+    _updateMarks() {
+        if (this._viewButton && this.entry.kind === 'text') {
+            const hidden = !!this._q && this.matches && (this._hiddenMatch || this._cutMatch);
+            if (hidden)
+                this._setViewable(true);
+            toggleClass(this._viewButton, 'wayclip-button-match', hidden);
+        }
+        if (this._qrButton)
+            toggleClass(this._qrButton, 'wayclip-button-match', this._qrMatch);
     }
 
     // A small button inside the row. It handles its own press, so it neither
@@ -328,6 +544,9 @@ var ClipWindow = class ClipWindow {
         this._refreshId = 0;
         this._dropActor = null;
         this._viewer = null;
+        this._searching = false;
+        // The last search, offered again by the next K (kept in memory only).
+        this._lastQuery = '';
         this.merged = false;
         this.dragMoves = false;
     }
@@ -380,6 +599,14 @@ var ClipWindow = class ClipWindow {
                                   monitor.y + Math.round((monitor.height - height) / 2));
 
         this._focus = { col: 0, row: 0 };
+        this._selected = null;
+        // Until the mouse moves, Del keeps to the keyboard position: the
+        // pointer may just rest where the window happened to open.
+        this._keyboardMoved = true;
+        this._searching = false;
+        this._top = null;
+        this._columnsBox = null;
+        this._buildSearchBar();
         this._build();
     }
 
@@ -390,10 +617,14 @@ var ClipWindow = class ClipWindow {
             GLib.source_remove(this._refreshId);
             this._refreshId = 0;
         }
+        if (this._searching)
+            this._lastQuery = this._entry.text;
+        this._searching = false;
         const backdrop = this._backdrop;
         this._backdrop = null;
         this._dropActor = null;
         this._viewer = null;
+        this._selected = null;
         this._columns = [];
         Main.popModal(backdrop);
         backdrop.destroy();
@@ -403,15 +634,17 @@ var ClipWindow = class ClipWindow {
     // synchronously, because this may run inside a DND or click handler of a
     // row that the redraw destroys.
     refresh() {
-        if (!this.isOpen || this._refreshId)
+        // A delete from this window removes its row itself.
+        if (!this.isOpen || this._refreshId || this._deleting)
             return;
-        // During a drag (or its snap-back animation) wait with a plain timer;
-        // an idle re-armed at default priority would starve the frame clock.
+        // During a drag (or its snap-back animation) or while a deleted row
+        // goes away, wait with a plain timer; an idle re-armed at default
+        // priority would starve the frame clock.
         const run = () => {
             this._refreshId = 0;
             if (!this.isOpen)
                 return GLib.SOURCE_REMOVE;
-            if (DND.isDragging())
+            if (DND.isDragging() || this._columns.some(c => c.rows.some(r => r.removing)))
                 this._refreshId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 150, run);
             else
                 this._build();
@@ -422,11 +655,35 @@ var ClipWindow = class ClipWindow {
 
     // ---- building ----------------------------------------------------------
 
+    // The search line stays while the lists are redrawn, so that typing is
+    // not interrupted by a new capture.
+    _buildSearchBar() {
+        this._searchBar = new St.BoxLayout({ style_class: 'wayclip-search', x_expand: true, visible: false });
+        this._searchBar.add_child(icon('edit-find-symbolic', 16, 'wayclip-search-icon'));
+        this._entry = new St.Entry({
+            style_class: 'wayclip-search-entry',
+            hint_text: _('Type to search'),
+            can_focus: true,
+            x_expand: true,
+        });
+        this._entry.clutter_text.connect('text-changed', () => {
+            if (this._searching)
+                this._applySearch(true);
+        });
+        this._searchBar.add_child(this._entry);
+        this._dialog.add_child(this._searchBar);
+    }
+
     _build() {
         const model = this._applet.getWindowModel();
         this.merged = model.merged;
         this.dragMoves = model.dragMoves;
-        this._dialog.destroy_all_children();
+        this._model = model;
+        this._selected = null;
+        if (this._top)
+            this._top.destroy();
+        if (this._columnsBox)
+            this._columnsBox.destroy();
         this._columns = [];
 
         const top = new St.BoxLayout({ style_class: 'wayclip-top', x_expand: true });
@@ -437,13 +694,9 @@ var ClipWindow = class ClipWindow {
         titleBox.add_child(label('Wayclip', 'wayclip-title'));
         titleBox.add_child(label('woc.is', 'wayclip-brand'));
         header.add_child(titleBox);
-        const hints = [_('Click: set and close')];
-        if (!model.merged)
-            hints.push(model.dragMoves ? _('Drag: move to the other clipboard') : _('Drag: copy to the other clipboard'));
-        if (model.columns[0].qrEnabled)
-            hints.push(_('Q: add codes from the image'));
-        hints.push(_('V: show in full'), _('Del: delete'), _('Esc: close'));
-        header.add_child(label(hints.join(' · '), 'wayclip-hint'));
+        this._hints = label('', 'wayclip-hint');
+        header.add_child(this._hints);
+        this._updateHints();
 
         const settings = new St.Button({
             style_class: 'wayclip-settings-button',
@@ -456,18 +709,39 @@ var ClipWindow = class ClipWindow {
             this._applet.configureApplet();
         });
         top.add_child(settings);
-        this._dialog.add_child(top);
+        this._top = top;
+        this._dialog.insert_child_at_index(top, 0);
 
         const columnsBox = new St.BoxLayout({ style_class: 'wayclip-columns', x_expand: true, y_expand: true });
         columnsBox.layout_manager.homogeneous = true;    // equal column widths
+        this._columnsBox = columnsBox;
         this._dialog.add_child(columnsBox);
 
         for (const col of model.columns)
             columnsBox.add_child(this._buildColumn(col));
 
+        if (this._searching)
+            this._applySearch(false);
+
         // Restore the keyboard position as far as it still exists.
         this._focus.col = Math.min(this._focus.col, this._columns.length - 1);
         this._focusRow(this._focus.col, this._focus.row, false);
+    }
+
+    _updateHints() {
+        const model = this._model;
+        let hints;
+        if (this._searching) {
+            hints = [_('Enter: set and close'), _('F3: show in full'), _('Del: delete'), _('Esc: show all')];
+        } else {
+            hints = [_('Click: set and close')];
+            if (!model.merged)
+                hints.push(model.dragMoves ? _('Drag: move to the other clipboard') : _('Drag: copy to the other clipboard'));
+            if (model.columns[0].qrEnabled)
+                hints.push(_('Q: add codes from the image'));
+            hints.push(_('V: show in full'), _('K: search'), _('Del: delete'), _('Esc: close'));
+        }
+        this._hints.text = hints.join(' · ');
     }
 
     _buildColumn(col) {
@@ -500,11 +774,21 @@ var ClipWindow = class ClipWindow {
             list.add_child(row.actor);
             rows.push(row);
         }
-        if (rows.length === 0)
-            list.add_child(label(col.tracked ? _('Nothing yet') : _('Empty'), 'wayclip-empty'));
+        const empty = label(col.tracked ? _('Nothing yet') : _('Empty'), 'wayclip-empty');
+        const noMatch = label(_('No matches'), 'wayclip-empty');
+        list.add_child(empty);
+        list.add_child(noMatch);
 
-        this._columns.push({ key: col.key, actor, scroll, rows });
+        const column = { key: col.key, actor, scroll, rows, empty, noMatch };
+        this._updateEmpty(column);
+        this._columns.push(column);
         return actor;
+    }
+
+    _updateEmpty(column) {
+        const left = column.rows.filter(r => !r.removing);
+        column.empty.visible = left.length === 0;
+        column.noMatch.visible = left.length > 0 && !left.some(r => r.matches);
     }
 
     // ---- actions -----------------------------------------------------------
@@ -514,9 +798,64 @@ var ClipWindow = class ClipWindow {
         this.close();
     }
 
+    // The entry goes from the history at once; its row fades out and the
+    // rows below slide up into its place.
     deleteRow(row) {
-        this._applet.windowDelete(row.entry, row.colKey);
-        this.refresh();
+        if (row.removing)
+            return;
+        const c = this._columns.findIndex(col => col.rows.includes(row));
+        if (c < 0)
+            return;
+        const column = this._columns[c];
+        const index = this._shownRows(c).indexOf(row);
+
+        row.removing = true;
+        this._deleting = true;
+        try {
+            this._applet.windowDelete(row.entry, row.colKey);
+        } finally {
+            this._deleting = false;
+        }
+
+        // The keyboard position stays on the same entry, or moves to the
+        // one that takes the place of the deleted one.
+        if (c === this._focus.col && index >= 0 && index < this._focus.row)
+            this._focus.row--;
+        this._focusRow(this._focus.col, this._focus.row, false);
+        this._updateEmpty(column);
+
+        const actor = row.actor;
+        actor.reactive = false;
+        let gone = false;
+        actor.connect('destroy', () => {
+            gone = true;
+        });
+        const finish = () => {
+            const i = column.rows.indexOf(row);
+            if (i >= 0)
+                column.rows.splice(i, 1);
+            if (!gone)
+                actor.destroy();
+        };
+        actor.ease({
+            opacity: 0,
+            duration: FADE_MS,
+            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            onStopped: finished => {
+                if (!finished || gone) {
+                    finish();
+                    return;
+                }
+                actor.clip_to_allocation = true;
+                actor.height = actor.height;
+                actor.ease({
+                    height: 0,
+                    duration: COLLAPSE_MS,
+                    mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+                    onStopped: finish,
+                });
+            },
+        });
     }
 
     // The codes go on top of the row's own column; the window stays open.
@@ -550,6 +889,66 @@ var ClipWindow = class ClipWindow {
             this._dropActor.remove_style_class_name('wayclip-column-drop');
             this._dropActor = null;
         }
+    }
+
+    // ---- search ------------------------------------------------------------
+
+    // K: the search line with the last query, selected, so that typing
+    // replaces it and the arrows keep it.
+    _startSearch() {
+        this._searching = true;
+        this._searchBar.show();
+        this._updateHints();
+        this._entry.text = this._lastQuery;
+        this._entry.grab_key_focus();
+        this._entry.clutter_text.set_selection(0, -1);
+        this._applySearch(true);
+    }
+
+    // Esc: everything is shown again, the keyboard position stays on the
+    // entry it was on.
+    _endSearch() {
+        const row = this._currentRow();
+        this._lastQuery = this._entry.text;
+        this._searching = false;
+        this._searchBar.hide();
+        this._updateHints();
+        this._applySearch(false);
+        const c = this._focus.col;
+        const index = row ? this._shownRows(c).indexOf(row) : -1;
+        this._focusRow(c, Math.max(0, index), false);
+        if (row && index >= 0)
+            this._afterLayout(row.actor, () => this._scrollTo(this._columns[c].scroll, row.actor));
+    }
+
+    get _query() {
+        return this._searching ? fold(this._entry.text) : '';
+    }
+
+    // Filter the rows by the query. With top, start again at the first
+    // match.
+    _applySearch(top) {
+        const q = this._query;
+        for (const column of this._columns) {
+            for (const row of column.rows) {
+                if (row.removing)
+                    continue;
+                row.actor.visible = row.setSearch(q);
+            }
+            this._updateEmpty(column);
+            if (top)
+                column.scroll.get_vscroll_bar().get_adjustment().value = 0;
+        }
+        if (!top)
+            return;
+        // Stay in the column unless it has no match and another one has.
+        let c = this._focus.col;
+        if (this._shownRows(c).length === 0) {
+            const other = this._columns.findIndex((col, i) => this._shownRows(i).length > 0);
+            if (other >= 0)
+                c = other;
+        }
+        this._focusRow(c, 0, false);
     }
 
     // ---- viewer ------------------------------------------------------------
@@ -622,7 +1021,12 @@ var ClipWindow = class ClipWindow {
         }
 
         const text = row.entry.text;
-        if (text.length > VIEW_CHARS) {
+        const shown = this._viewerText(row.entry);
+        if (shown.start > 0) {
+            box.add_child(label(_('Showing characters %s to %s of %s.')
+                .format((shown.start + 1).toLocaleString(), (shown.start + shown.text.length).toLocaleString(),
+                    text.length.toLocaleString()), 'wayclip-viewer-note'));
+        } else if (text.length > VIEW_CHARS) {
             box.add_child(label(_('Showing the first %s of %s characters.')
                 .format(VIEW_CHARS.toLocaleString(), text.length.toLocaleString()), 'wayclip-viewer-note'));
         }
@@ -634,14 +1038,20 @@ var ClipWindow = class ClipWindow {
             vscrollbar_policy: St.PolicyType.AUTOMATIC,
         });
         const content = new St.BoxLayout({ vertical: true, x_expand: true });
-        const body = new St.Label({
-            text: text.length > VIEW_CHARS ? text.slice(0, VIEW_CHARS) : text,
-            style_class: 'wayclip-viewer-text',
-            x_expand: true,
-        });
-        body.clutter_text.line_wrap = true;
-        body.clutter_text.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
-        body.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
+        const body = new St.Label({ style_class: 'wayclip-viewer-text', x_expand: true });
+        const ct = body.clutter_text;
+        ct.line_wrap = true;
+        ct.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
+        ct.ellipsize = Pango.EllipsizeMode.NONE;
+        let first = -1;
+        const q = this._query;
+        if (q) {
+            const m = markMatches(shown.text, shown.fm || foldMapped(shown.text), q, VIEW_MARKS);
+            ct.set_markup(m.markup);
+            first = m.first;
+        } else {
+            ct.text = shown.text;
+        }
         content.add_child(body);
         scroll.add_actor(content);
         box.add_child(scroll);
@@ -652,9 +1062,50 @@ var ClipWindow = class ClipWindow {
         box.set_position(monitor.x + Math.round((monitor.width - width) / 2),
                          monitor.y + Math.round((monitor.height - height) / 2));
 
+        // Scroll the first match into view, a third from the top.
+        if (first > 0) {
+            this._afterLayout(body, () => {
+                const [ok, , y] = ct.position_to_coords(codePoints(shown.text.slice(0, first)));
+                if (!ok)
+                    return;
+                const adj = scroll.get_vscroll_bar().get_adjustment();
+                const [, by] = body.get_position();
+                adj.value = Math.max(adj.lower, Math.min(by + y - adj.page_size / 3, adj.upper - adj.page_size));
+            });
+        }
+
         this._backdrop.add_child(scrim);
         this._viewer = { actor: scrim, scroll, row };
         this.rowFocused(row);
+    }
+
+    // The part of a long text the viewer shows: the beginning, or with a
+    // search whose first match lies further, the part around it.
+    // Returns { text, start, fm } (fm: foldMapped(text) when computed).
+    _viewerText(entry) {
+        const text = entry.text;
+        const q = this._query;
+        if (text.length <= VIEW_CHARS || !q)
+            return { text: text.slice(0, VIEW_CHARS), start: 0, fm: null };
+        const head = text.slice(0, VIEW_CHARS);
+        const fm = foldMapped(head);
+        const at = foldedText(entry).indexOf(q);
+        if (at < 0 || fm.text.includes(q))
+            return { text: head, start: 0, fm };
+        // Folding only shortens, so the match lies at `at` or later in the
+        // text: look from a little before it on.
+        const margin = 1000;
+        let start = Math.max(0, at - margin);
+        for (let tries = 0; tries < 20 && start < text.length; tries++) {
+            if (start > 0 && /[\udc00-\udfff]/.test(text[start]))
+                start++;
+            const part = text.slice(start, start + VIEW_CHARS);
+            const pfm = foldMapped(part);
+            if (pfm.text.includes(q))
+                return { text: part, start, fm: pfm };
+            start += VIEW_CHARS - margin;
+        }
+        return { text: head, start: 0, fm };
     }
 
     // The image at its own size, or scaled down to fit the monitor (never
@@ -740,32 +1191,82 @@ var ClipWindow = class ClipWindow {
         return Clutter.EVENT_STOP;
     }
 
+    // Run fn after the next layout pass (in an idle after the frame: the
+    // layout must not be disturbed while it runs).
+    _afterLayout(actor, fn) {
+        // A redraw of the lists may destroy the actor meanwhile.
+        let gone = false;
+        const destroyId = actor.connect('destroy', () => {
+            gone = true;
+        });
+        actor.queue_relayout();
+        Meta.later_add(Meta.LaterType.BEFORE_REDRAW, () => {
+            GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                if (gone)
+                    return GLib.SOURCE_REMOVE;
+                actor.disconnect(destroyId);
+                if (this.isOpen && actor.mapped)
+                    fn();
+                return GLib.SOURCE_REMOVE;
+            });
+            return false;
+        });
+    }
+
     // ---- keyboard ----------------------------------------------------------
+
+    // The rows the keyboard moves through: not filtered out, not going away.
+    _shownRows(c) {
+        const column = this._columns[c];
+        return column ? column.rows.filter(r => r.shown) : [];
+    }
 
     rowFocused(row) {
         for (let c = 0; c < this._columns.length; c++) {
-            const r = this._columns[c].rows.indexOf(row);
+            const r = this._shownRows(c).indexOf(row);
             if (r >= 0) {
                 this._focus = { col: c, row: r };
+                this._select(row);
                 return;
             }
         }
+    }
+
+    // The keyboard position is drawn by a style class: while searching, the
+    // key focus stays in the search line.
+    _select(row) {
+        if (this._selected === row)
+            return;
+        if (this._selected)
+            this._selected.actor.remove_style_class_name('wayclip-row-selected');
+        this._selected = row;
+        if (row)
+            row.actor.add_style_class_name('wayclip-row-selected');
     }
 
     _focusRow(c, r, scroll = true) {
         const column = this._columns[c];
         if (!column)
             return;
-        if (column.rows.length === 0) {
+        const rows = this._shownRows(c);
+        if (rows.length === 0) {
             this._focus = { col: c, row: 0 };
+            this._select(null);
             // Keep keys working on an empty column.
-            this._dialog.grab_key_focus();
+            if (this._searching)
+                this._entry.grab_key_focus();
+            else
+                this._dialog.grab_key_focus();
             return;
         }
-        r = Math.max(0, Math.min(r, column.rows.length - 1));
+        r = Math.max(0, Math.min(r, rows.length - 1));
         this._focus = { col: c, row: r };
-        const row = column.rows[r];
-        row.actor.grab_key_focus();
+        const row = rows[r];
+        this._select(row);
+        if (this._searching)
+            this._entry.grab_key_focus();
+        else
+            row.actor.grab_key_focus();
         if (scroll)
             this._scrollTo(column.scroll, row.actor);
     }
@@ -781,46 +1282,134 @@ var ClipWindow = class ClipWindow {
     }
 
     _currentRow() {
-        const column = this._columns[this._focus.col];
-        return column ? column.rows[this._focus.row] || null : null;
+        return this._shownRows(this._focus.col)[this._focus.row] || null;
     }
 
-    _onCapturedEvent(actor, event) {
-        if (event.type() !== Clutter.EventType.KEY_PRESS)
-            return Clutter.EVENT_PROPAGATE;
-        if (this._viewer)
-            return this._viewerKey(event);
+    // The row under the mouse pointer. One that is being deleted stands for
+    // the row that slides into its place.
+    _rowAtPointer() {
+        const [x, y] = global.get_pointer();
+        let actor = global.stage.get_actor_at_pos(Clutter.PickMode.REACTIVE, x, y);
+        while (actor && !(actor._delegate instanceof Row))
+            actor = actor.get_parent();
+        if (!actor)
+            return null;
+        const row = actor._delegate;
+        if (row.shown)
+            return row;
+        const column = this._columns.find(c => c.rows.includes(row));
+        if (!column)
+            return null;
+        const i = column.rows.indexOf(row);
+        return column.rows.slice(i + 1).find(r => r.shown) || null;
+    }
 
+    // Del: the row under the mouse, unless the keyboard moved since the
+    // mouse did; otherwise the keyboard position (the first row at first).
+    _deleteTarget() {
+        if (!this._keyboardMoved) {
+            const row = this._rowAtPointer();
+            if (row)
+                return row;
+        }
+        return this._currentRow();
+    }
+
+    _moveKey(sym) {
         const { col, row } = this._focus;
         const ncols = this._columns.length;
-        switch (event.get_key_symbol()) {
-        case Clutter.KEY_Escape:
-            this.close();
-            return Clutter.EVENT_STOP;
+        switch (sym) {
         case Clutter.KEY_Up:
             this._focusRow(col, row - 1);
-            return Clutter.EVENT_STOP;
+            return true;
         case Clutter.KEY_Down:
             this._focusRow(col, row + 1);
-            return Clutter.EVENT_STOP;
+            return true;
         case Clutter.KEY_Page_Up:
             this._focusRow(col, row - 8);
-            return Clutter.EVENT_STOP;
+            return true;
         case Clutter.KEY_Page_Down:
             this._focusRow(col, row + 8);
-            return Clutter.EVENT_STOP;
-        case Clutter.KEY_Home:
-            this._focusRow(col, 0);
-            return Clutter.EVENT_STOP;
-        case Clutter.KEY_End:
-            this._focusRow(col, Number.MAX_SAFE_INTEGER);
-            return Clutter.EVENT_STOP;
-        case Clutter.KEY_Left:
-        case Clutter.KEY_Right:
+            return true;
         case Clutter.KEY_Tab:
         case Clutter.KEY_ISO_Left_Tab:
             if (ncols > 1)
                 this._focusRow((col + 1) % ncols, row);
+            return true;
+        }
+        if (this._searching)
+            return false;
+        switch (sym) {
+        case Clutter.KEY_Home:
+            this._focusRow(col, 0);
+            return true;
+        case Clutter.KEY_End:
+            this._focusRow(col, Number.MAX_SAFE_INTEGER);
+            return true;
+        case Clutter.KEY_Left:
+        case Clutter.KEY_Right:
+            if (ncols > 1)
+                this._focusRow((col + 1) % ncols, row);
+            return true;
+        }
+        return false;
+    }
+
+    _onCapturedEvent(actor, event) {
+        const type = event.type();
+        if (type === Clutter.EventType.MOTION) {
+            this._keyboardMoved = false;
+            return Clutter.EVENT_PROPAGATE;
+        }
+        if (type !== Clutter.EventType.KEY_PRESS)
+            return Clutter.EVENT_PROPAGATE;
+        if (this._viewer)
+            return this._viewerKey(event);
+
+        const sym = event.get_key_symbol();
+        if (this._moveKey(sym)) {
+            this._keyboardMoved = true;
+            return Clutter.EVENT_STOP;
+        }
+
+        // While searching, the search line gets every other key except these.
+        if (this._searching) {
+            switch (sym) {
+            case Clutter.KEY_Escape:
+                this._endSearch();
+                return Clutter.EVENT_STOP;
+            case Clutter.KEY_Return:
+            case Clutter.KEY_KP_Enter: {
+                const r = this._currentRow();
+                if (r)
+                    this.activateRow(r);
+                return Clutter.EVENT_STOP;
+            }
+            case Clutter.KEY_F3: {
+                const r = this._currentRow();
+                if (r)
+                    this.showViewer(r);
+                return Clutter.EVENT_STOP;
+            }
+            case Clutter.KEY_Delete:
+            case Clutter.KEY_KP_Delete: {
+                // Deletes a row only where it would delete no text.
+                const ct = this._entry.clutter_text;
+                const pos = ct.get_cursor_position();
+                if (ct.get_selection() || (pos >= 0 && pos < codePoints(ct.text)))
+                    return Clutter.EVENT_PROPAGATE;
+                const r = this._deleteTarget();
+                if (r)
+                    this.deleteRow(r);
+                return Clutter.EVENT_STOP;
+            }
+            }
+            return Clutter.EVENT_PROPAGATE;
+        }
+
+        switch (sym) {
+        case Clutter.KEY_Escape:
+            this.close();
             return Clutter.EVENT_STOP;
         case Clutter.KEY_Return:
         case Clutter.KEY_KP_Enter:
@@ -830,6 +1419,10 @@ var ClipWindow = class ClipWindow {
                 this.activateRow(r);
             return Clutter.EVENT_STOP;
         }
+        case Clutter.KEY_k:
+        case Clutter.KEY_K:
+            this._startSearch();
+            return Clutter.EVENT_STOP;
         case Clutter.KEY_q:
         case Clutter.KEY_Q: {
             const r = this._currentRow();
@@ -848,7 +1441,7 @@ var ClipWindow = class ClipWindow {
         case Clutter.KEY_Delete:
         case Clutter.KEY_KP_Delete:
         case Clutter.KEY_BackSpace: {
-            const r = this._currentRow();
+            const r = this._deleteTarget();
             if (r)
                 this.deleteRow(r);
             return Clutter.EVENT_STOP;

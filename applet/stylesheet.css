@@ -48,10 +48,12 @@
     color: #e1e1e1;
 }
 .wayclip-row:hover { background-color: #303036; }
-.wayclip-row:focus { background-color: #3c3c44; }
+.wayclip-row:focus,
+.wayclip-row-selected { background-color: #3c3c44; }
 .wayclip-row-current { background-color: rgba(197, 160, 124, 0.22); }
 .wayclip-row-current:hover,
-.wayclip-row-current:focus { background-color: rgba(197, 160, 124, 0.34); }
+.wayclip-row-current:focus,
+.wayclip-row-current.wayclip-row-selected { background-color: rgba(197, 160, 124, 0.34); }
 .wayclip-row-box { spacing: 6px; }
 .wayclip-current-mark { color: #c5a07c; }
 .wayclip-other-mark { color: #c5a07c; }
@@ -75,6 +77,27 @@
 
 .wayclip-view-button { border-radius: 4px; padding: 3px; color: rgba(225, 225, 225, 0.55); }
 .wayclip-view-button:hover { background-color: rgba(197, 160, 124, 0.30); color: #ffffff; }
+
+/* A match the row does not show: marked like the matches in the text. */
+.wayclip-button-match { background-color: #c5a07c; color: #222226; }
+.wayclip-button-match:hover { background-color: #d8b796; color: #222226; }
+
+.wayclip-search {
+    spacing: 8px;
+    padding: 4px 8px;
+    background-color: #303036;
+    border: 1px solid #c5a07c;
+    border-radius: 8px;
+}
+.wayclip-search-icon { color: #c5a07c; }
+.wayclip-search-entry {
+    color: #e1e1e1;
+    caret-color: #e1e1e1;
+    selection-background-color: rgba(197, 160, 124, 0.55);
+    selected-color: #ffffff;
+    padding: 2px 0;
+}
+.wayclip-search-entry StLabel.hint-text { color: rgba(225, 225, 225, 0.45); }
 
 .wayclip-viewer-scrim { background-color: rgba(0, 0, 0, 0.35); }
 .wayclip-viewer {

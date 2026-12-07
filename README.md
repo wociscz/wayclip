@@ -85,9 +85,18 @@ Open the window with **Ctrl+Alt+H** or from the panel icon → *Show clipboards*
 | Show the whole text or a larger image | eye button | V |
 | Scroll the text, back to the list | wheel, click outside | ↑ ↓, Page Up/Down, Home/End, Esc |
 | Add the text of QR/bar codes in an image | code button | Q |
-| Delete an entry | ✕ | Delete / Backspace |
+| Search, show everything again | – | K and type, Esc |
+| Delete an entry | ✕ | Delete / Backspace (Delete only, while searching) |
 | Close | click outside | Esc |
 | Settings | gear in the top right corner | – |
+
+Delete removes the entry under the mouse. When the mouse is not over an entry,
+or the keyboard moved since the mouse did, it removes the selected one.
+
+Search ignores case and accents. Matches are marked in the list. When a match
+is only in the part of the text the row does not show, the eye button is marked
+instead, and the full view scrolls to it. The next K starts with the last
+search.
 
 The order of entries is the order in which they arrived. Clicking an entry only
 makes it the active one; copying it again or dragging it to the other column

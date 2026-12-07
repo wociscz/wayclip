@@ -107,6 +107,27 @@ are covered as well.
   The viewer is a child of the backdrop, so list redraws keep it, and it
   shows at most 100 000 characters, because the layout runs synchronously in
   the Cinnamon process. Images larger than the thumbnail get the eye too.
+- **Deleting a row** removes the entry from the history at once, but not
+  through a redraw: the row fades out, its height eases to 0 and only then is
+  it destroyed, so the rows below slide up. The `refresh()` that the delete
+  triggers is skipped, and other refreshes wait until no row is going away.
+  Del picks the row under the pointer (a stage pick at key press, not the
+  `hover` flag, which goes stale when rows slide under a resting pointer),
+  unless the keyboard moved since the last pointer motion or the pointer has
+  not moved since the window opened. Then it takes the keyboard position.
+- **Search** (K) is an `St.Entry` above the lists, outside what `_build()`
+  replaces, so a capture during typing does not interrupt it. It has the key
+  focus while searching, so the keyboard position is drawn by the
+  `wayclip-row-selected` class instead of `:focus`. Only Esc, Enter, F3,
+  Up/Down, Page Up/Down and Tab are taken from it. Del deletes a row only when
+  it would delete no text. Rows are hidden, not rebuilt, on each keystroke.
+  Matching folds case, accents (NFD without marks) and white space runs. The
+  folded whole text is cached per entry. Matches are marked with Pango markup
+  in the preview. A match outside it, or cut off by the ellipsis (measured on
+  an unellipsized copy of the layout), marks the eye instead. The viewer marks
+  up to 1000 matches and scrolls to the first. When that lies past the first
+  100 000 characters it shows the part around it. The last query is kept in
+  memory only, never on disk.
 - **Images in the window** (thumbnails and the viewer) are decoded with
   `GdkPixbuf.Pixbuf.new_from_stream_at_scale_async` at the size they are
   shown at (never scaled up) and drawn as `St.ImageContent`. Not through a
