@@ -518,7 +518,7 @@ class Row {
         if (entry.kind !== 'expired' && (!win.merged || win.hasFavorites)) {
             this._draggable = DND.makeDraggable(this.actor, { restoreOnSuccess: false });
             this._draggable.connect('drag-begin', () => this._win.dragBegan(this));
-            this._draggable.connect('drag-end', () => this._win.dragEnded());
+            this._draggable.connect('drag-end', (d, time, success) => this._win.dragEnded(success));
         }
     }
 
@@ -669,10 +669,13 @@ class ColumnDropTarget {
     }
 
     _accepts(source) {
-        if (!source || !source.isWayclipRow || source.colKey === this.key)
+        if (!source || !source.isWayclipRow)
             return false;
+        // The favorites can also be put in another order.
         if (this.key === 'favorites')
-            return this._win.canAddFavorite(source.entry);
+            return source.colKey === 'favorites' || this._win.canAddFavorite(source.entry);
+        if (source.colKey === this.key)
+            return false;
         // A favorite can go into any column; the merged column takes
         // nothing else.
         return source.colKey === 'favorites' || !this._win.merged;
@@ -682,6 +685,7 @@ class ColumnDropTarget {
         if (!this._accepts(source))
             return DND.DragMotionResult.NO_DROP;
         this._win.setDropHighlight(this.actor);
+        this._win.showDropGap(this.key, source);
         // Favorites are always copied, in both directions.
         const copy = !this._win.dragMoves || this.key === 'favorites' || source.colKey === 'favorites';
         return copy ? DND.DragMotionResult.COPY_DROP : DND.DragMotionResult.MOVE_DROP;
@@ -689,6 +693,7 @@ class ColumnDropTarget {
 
     handleDragOut() {
         this._win.clearDropHighlight();
+        this._win.hideDropGap();
     }
 
     acceptDrop(source) {
@@ -744,6 +749,8 @@ var ClipWindow = class ClipWindow {
         this._favPanel = null;
         this._favTimer = 0;
         this._dragMonitor = null;
+        this._gap = null;
+        this._gapScrollTimer = 0;
     }
 
     get isOpen() {
@@ -813,8 +820,10 @@ var ClipWindow = class ClipWindow {
         this._favHover = false;     // the pointer is on the tab or the panel
         this._favDrag = false;      // an entry is dragged over it
         this._favKeys = false;      // the keyboard position went into it
-        this._favAway = false;      // a favorite is being dragged out
+        this._dragging = false;
         this._favFlash = false;
+        this._gap = null;
+        this._pendingFocus = null;
         // The pointer, also while a drag holds the events.
         this._dragMonitor = { dragMotion: e => this._onDragMotion(e) };
         DND.addDragMonitor(this._dragMonitor);
@@ -841,6 +850,11 @@ var ClipWindow = class ClipWindow {
             DND.removeDragMonitor(this._dragMonitor);
             this._dragMonitor = null;
         }
+        if (this._gapScrollTimer) {
+            GLib.source_remove(this._gapScrollTimer);
+            this._gapScrollTimer = 0;
+        }
+        this._gap = null;
         if (this._searching)
             this._lastQuery = this._entry.text || this._keptQuery || '';
         this._keptQuery = null;
@@ -919,6 +933,7 @@ var ClipWindow = class ClipWindow {
         }
         this._scrollToTop = false;
         this._scrollFavTop = false;
+        this._gap = null;    // it goes with the old lists
         if (!this.hasFavorites)
             this._favOpen = this._favHover = this._favDrag = this._favKeys = false;
         if (this._top)
@@ -997,6 +1012,15 @@ var ClipWindow = class ClipWindow {
             this._viewer = null;
         }
 
+        // A dropped entry takes the keyboard position with it.
+        if (this._pendingFocus) {
+            const { colKey, key } = this._pendingFocus;
+            this._pendingFocus = null;
+            const c = this._columns.findIndex(col => col.key === colKey);
+            const r = c >= 0 ? this._shownRows(c).findIndex(row => row.entry.key === key) : -1;
+            if (r >= 0)
+                this._focus = { col: c, row: r };
+        }
         // Restore the keyboard position as far as it still exists.
         this._focus.col = Math.min(this._focus.col, this._columns.length - 1);
         this._focusRow(this._focus.col, this._focus.row, false);
@@ -1164,22 +1188,29 @@ var ClipWindow = class ClipWindow {
         return !!column && column.key === 'favorites';
     }
 
+    // During a drag only the drag counts: the window gets no pointer
+    // motion then.
     _wantFavorites() {
-        return this.hasFavorites && !this._favAway && (this._favHover || this._favDrag || this._favKeys);
+        if (!this.hasFavorites)
+            return false;
+        if (this._dragging)
+            return this._favDrag;
+        return this._favHover || this._favDrag || this._favKeys;
     }
 
     // Slide the panel out at once, or back after a short wait (the pointer
-    // may only cross the edge). A favorite dragged out hides it at once, so
-    // that the columns under it can take the drop.
+    // may only cross the edge). During a drag it goes back at once, so that
+    // the column under it can take the drop.
     _syncFavorites() {
         if (!this._favPanel)
             return;
-        if (this._wantFavorites() || this._favAway) {
+        const want = this._wantFavorites();
+        if (want || this._dragging) {
             if (this._favTimer) {
                 GLib.source_remove(this._favTimer);
                 this._favTimer = 0;
             }
-            this._setFavoritesOpen(!this._favAway);
+            this._setFavoritesOpen(want);
         } else if (this._favOpen && !this._favTimer) {
             this._favTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, FAV_CLOSE_MS, () => {
                 this._favTimer = 0;
@@ -1234,12 +1265,13 @@ var ClipWindow = class ClipWindow {
     }
 
     // Drag monitor: a drag holds the pointer events, so the window does not
-    // see the motion. Only what can be added opens the panel.
+    // see the motion. Only what can be added (or a favorite being put in
+    // another place) keeps the panel out.
     _onDragMotion(event) {
         if (this.isOpen && this._favTab) {
             const source = event.source;
-            const ok = !!source && source.isWayclipRow && source.colKey !== 'favorites' &&
-                this.canAddFavorite(source.entry);
+            const ok = !!source && source.isWayclipRow &&
+                (source.colKey === 'favorites' || this.canAddFavorite(source.entry));
             const over = ok && this._inFavorites(event.x, event.y);
             if (over !== this._favDrag) {
                 this._favDrag = over;
@@ -1250,18 +1282,25 @@ var ClipWindow = class ClipWindow {
     }
 
     dragBegan(row) {
-        if (row.colKey !== 'favorites')
-            return;
-        this._favAway = true;
+        this._dragging = true;
         this._favKeys = false;
+        // A favorite starts with the pointer on the panel.
+        this._favDrag = row.colKey === 'favorites';
         this._syncFavorites();
     }
 
-    dragEnded() {
+    // After a drop the redraw replaces the gap with the entry. A redraw is
+    // asked for even when nothing changed (the same place), or the gap
+    // would stay.
+    dragEnded(success) {
         this.clearDropHighlight();
         if (!this.isOpen)
             return;
-        this._favAway = false;
+        if (success)
+            this.refresh();
+        else
+            this.hideDropGap();
+        this._dragging = false;
         this._favDrag = false;
         if (this._favTab) {
             const [x, y] = global.get_pointer();
@@ -1435,31 +1474,128 @@ var ClipWindow = class ClipWindow {
         this.refresh();
     }
 
+    // A drop: the entry goes where the gap is. A drop on the favorites tab
+    // (no gap) puts it on top.
     transfer(row, toKey) {
+        const gap = this._gap && this._gap.column.key === toKey ? this._gap : null;
         if (toKey === 'favorites') {
-            // A copy; the keyboard position stays where it is.
-            this._scrollFavTop = true;
-            this._applet.windowAddFavorite(row.entry);
+            // A copy, or a favorite in another place. The keyboard
+            // position stays where it is.
+            if (!gap)
+                this._scrollFavTop = true;
+            this._applet.windowAddFavorite(row.entry, gap ? gap.before : undefined);
             return;
         }
-        if (row.colKey === 'favorites') {
-            // Into the selection of that column only, like a click. Closed
-            // in an idle: this runs in the drop handler, and the drag still
-            // holds its own modal grab.
-            this._applet.windowActivate(row.entry, toKey);
-            GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
-                this.close();
-                return GLib.SOURCE_REMOVE;
-            });
-            return;
+        let before = gap ? gap.before : undefined;
+        if (before === undefined) {
+            const col = this._model.columns.find(c => c.key === toKey);
+            const first = col ? col.entries.find(e => e.key !== row.entry.key) : null;
+            before = first ? first.key : null;
         }
-        // The focus follows the item into the target column.
-        const idx = this._columns.findIndex(c => c.key === toKey);
-        if (idx >= 0)
-            this._focus = { col: idx, row: 0 };
-        this._scrollToTop = true;
-        this._applet.windowTransfer(row.entry, row.colKey, toKey);
+        // The keyboard position follows the entry into the column.
+        this._pendingFocus = { colKey: toKey, key: row.entry.key };
+        this._applet.windowTransfer(row.entry, row.colKey, toKey, before);
         this.refresh();
+    }
+
+    // ---- drop gap ----------------------------------------------------------
+    //
+    // While an entry is dragged over a column, the rows there move apart
+    // where it would land (the opposite of a delete). The place follows the
+    // pointer, and the list scrolls when the pointer is near its top or
+    // bottom edge.
+
+    showDropGap(key, source) {
+        const column = this._columns.find(c => c.key === key);
+        if (!column)
+            return;
+        this._gapSource = source;
+        const [, y] = global.get_pointer();
+        this._gapScroll(column, y);
+        const rows = column.rows.filter(r => r.shown);
+        const index = this._dropIndex(column, rows, y);
+        if (this._gap && this._gap.column === column && this._gap.index === index)
+            return;
+        this.hideDropGap(false);
+        const next = rows[index];
+        const after = rows.slice(index).find(r => r.entry.key !== source.entry.key);
+        const box = source.actor.get_allocation_box();
+        const height = Math.max(24, box.y2 - box.y1);
+        const actor = new St.Widget({ style_class: 'wayclip-drop-gap', x_expand: true, height: 0, opacity: 0 });
+        column.list.insert_child_below(actor, next ? next.actor : column.empty);
+        actor.ease({ height, opacity: 255, duration: COLLAPSE_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
+        this._gap = { column, actor, index, before: after ? after.entry.key : null };
+    }
+
+    // stopScroll: also stop scrolling at the edge (the drag left the column).
+    hideDropGap(stopScroll = true) {
+        if (stopScroll && this._gapScrollTimer) {
+            GLib.source_remove(this._gapScrollTimer);
+            this._gapScrollTimer = 0;
+        }
+        if (!this._gap)
+            return;
+        const actor = this._gap.actor;
+        this._gap = null;
+        let gone = false;
+        actor.connect('destroy', () => {
+            gone = true;
+        });
+        actor.ease({
+            height: 0,
+            opacity: 0,
+            duration: COLLAPSE_MS,
+            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            onStopped: () => {
+                if (!gone)
+                    actor.destroy();
+            },
+        });
+    }
+
+    // The place under the pointer, from where the rows would be without a
+    // gap: each row counts with its own height, so the gap itself does not
+    // move the place it marks.
+    _dropIndex(column, rows, stageY) {
+        const [ok, , y] = column.list.transform_stage_point(0, stageY);
+        if (!ok)
+            return 0;
+        const spacing = column.list.get_theme_node().get_length('spacing');
+        let top = 0;
+        for (let i = 0; i < rows.length; i++) {
+            const box = rows[i].actor.get_allocation_box();
+            const h = box.y2 - box.y1;
+            if (y < top + h / 2)
+                return i;
+            top += h + spacing;
+        }
+        return rows.length;
+    }
+
+    // Near the top or bottom edge of the list, scroll it while the pointer
+    // stays there (a drag sends no motion while the pointer rests).
+    _gapScroll(column, stageY) {
+        const [, sy] = column.scroll.get_transformed_position();
+        const [, sh] = column.scroll.get_transformed_size();
+        const edge = 32;
+        this._gapScrollDir = stageY < sy + edge ? -1 : stageY > sy + sh - edge ? 1 : 0;
+        this._gapScrollColumn = column;
+        if (!this._gapScrollDir || this._gapScrollTimer)
+            return;
+        this._gapScrollTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 40, () => {
+            const col = this._gapScrollColumn;
+            if (!this.isOpen || !this._gapScrollDir || !this._gap || this._gap.column !== col) {
+                this._gapScrollTimer = 0;
+                return GLib.SOURCE_REMOVE;
+            }
+            const adj = col.scroll.get_vscroll_bar().get_adjustment();
+            const value = Math.max(adj.lower, Math.min(adj.value + this._gapScrollDir * 12, adj.upper - adj.page_size));
+            if (value !== adj.value) {
+                adj.value = value;
+                this.showDropGap(col.key, this._gapSource);
+            }
+            return GLib.SOURCE_CONTINUE;
+        });
     }
 
     setDropHighlight(actor) {

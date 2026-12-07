@@ -161,3 +161,10 @@
     background-color: #383434;
     border: 1px solid #c5a07c;
 }
+
+/* Where a dragged entry will land: the rows move apart. */
+.wayclip-drop-gap {
+    border: 1px solid rgba(197, 160, 124, 0.70);
+    border-radius: 6px;
+    background-color: rgba(197, 160, 124, 0.12);
+}

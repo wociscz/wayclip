@@ -43,8 +43,8 @@ native Wayland and XWayland applications alike.
   opens the whole text in a scrollable view. For images it shows them as
   large as the screen allows.
 - **Drag between clipboards.** Drag an entry from one column to the other to
-  make it available there (copy or move, your choice). The window stays open,
-  so you can drag several.
+  make it available there (copy or move, your choice). The rows move apart
+  where it will land. The window stays open, so you can drag several.
 - **Merge clipboards** (optional). One history, and whatever you copy *or*
   select can be pasted with both Ctrl+V and the middle button.
 - **Smart about selections.** You usually select text with the mouse before
@@ -96,7 +96,8 @@ Open the window with **Ctrl+Alt+H** or from the panel icon → *Show clipboards*
 | Add an entry to the favorites | drag it onto the star at the right edge | F |
 | Open the favorites | point at the star | Tab, ← → |
 | Set a favorite in both clipboards (and close) | click | Enter / Space |
-| Set a favorite in one clipboard (and close) | drag it onto that column | – |
+| Copy a favorite into one clipboard | drag it onto that column | – |
+| Change the order of the favorites | drag them | – |
 | Show the whole text or a larger image | eye button | V |
 | Scroll the text, back to the list | wheel, click outside | ↑ ↓, Page Up/Down, Home/End, Esc |
 | Add the text of QR/bar codes in an image | code button | Q |
@@ -121,8 +122,8 @@ instead, and the full view scrolls to it. The next K starts with the last
 search.
 
 The order of entries is the order in which they arrived. Clicking an entry only
-makes it the active one; copying it again or dragging it to the other column
-moves it to the top.
+makes it the active one. Copying it again moves it to the top. A dragged entry
+lands where you drop it.
 
 The panel menu has switches for tracking each clipboard and for merging them,
 plus *Clear history* and *Settings*.

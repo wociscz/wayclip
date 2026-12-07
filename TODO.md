@@ -9,8 +9,9 @@ režim soukromí (rozmazání, X), prohlížeč řeže dlouhé texty podle bajt�
 
 Hotovo a commitnuto: A, B, C, D, E. Další na řadě je F.
 
-E zbývá ověřit rukama (Jan): skutečné najetí myší na ouško a tažení
-myší do oblíbených a z nich na sloupec. Přes Eval prošlo vysunutí,
+E zbývá ověřit rukama (Jan): skutečné najetí myší na ouško, tažení
+myší s mezerou (do oblíbených, v nich, z nich na sloupec, mezi
+schránkami, rolování u okraje). Přes Eval prošlo vysunutí,
 hledání, Tab/šipky, mazání s Ctrl+Z, klik (obě schránky), sloučený
 režim, vypnutí přepínače a ukládání. Tažení jen simulované.
 
@@ -98,11 +99,18 @@ Chování:
 - [x] Klávesnice: Tab/šipky projdou i do oblíbených.
 - [x] Hledání a režim soukromí platí i pro oblíbené.
 - [x] Navíc klávesa F přidá položku do oblíbených.
+- [x] V oblíbených není žádná položka označená jako aktuální.
+- [x] Přetažení (i mezi schránkami) vloží položku tam, kam ji pustím.
+      Řádky jí animovaně udělají místo, u okraje seznam roluje.
+- [x] Oblíbené jde přetažením řadit.
+- [x] Přetažení z oblíbených i do nich okno nezavře. Oblíbená
+      přetažená na sloupec se tam vloží jako kopie a nastaví do té
+      schránky.
 
 Rozhodnuto bez ptaní (dá se změnit): plné oblíbené další nepřijmou
 (nejstarší se nemaže), snížení limitu nic nesmaže, vypnutí přepínače
-oblíbené jen skryje a soubory nechá, klik ani přetažení oblíbené
-nepřidá do historie.
+oblíbené jen skryje a soubory nechá, klik na oblíbenou ji nepřidá do
+historie.
 
 ## F. Před vydáním 1.2.0
 

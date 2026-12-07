@@ -80,7 +80,19 @@ are covered as well.
   CLIPBOARD holds (Ctrl+C pressed within the settle time) is not recorded.
   Exact match only.
 - **Order** is arrival order. Clicking an entry only makes it active; a new
-  copy of existing content or a drag to the other column moves it to the top.
+  copy of existing content moves it to the top. A drag puts it where it is
+  dropped (`_place`). It gets a time between its new neighbours, so the
+  lists stay ordered by time, and in merge mode the place is one in the
+  merged view (the entry goes into the clipboard list at that time and out
+  of the other one). Over the limit the oldest other entry goes, never the
+  one placed.
+- **Drop gap.** While an entry is dragged over a column that takes it, the
+  rows there move apart where it would land: a gap widget grows in, the old
+  one shrinks away. The place is computed from the rows' own heights, not
+  from where they are drawn, so the gap does not move the place it marks.
+  Near the top or bottom edge a timer scrolls the list, because a drag sends
+  no motion while the pointer rests. After a drop the redraw replaces the
+  gap with the entry.
 - **Owner gone.** When the clipboard owner disappears (application closed),
   the last recorded entry is offered again (`restore-on-owner-loss`).
   Content skipped as sensitive is never restored.
@@ -158,13 +170,14 @@ are covered as well.
   `fav-<sha1>.png` (the history's store deletes every `img-*.png` it does not
   know). They are loaded at startup and saved on every change, whatever
   `persist-history` says, and they move with the folder. The switch only
-  hides them, the files stay. Adding copies the entry (`copyEntry`) and moves
-  an existing one to the top. Sensitive and expired entries are refused, and
-  so is a new one once there are `history-size` favorites (lowering the limit
-  removes nothing). A favorite never goes into the history: a click sets it
-  in both selections (files in CLIPBOARD only), a drop on a column sets it in
-  that one, and both close the window. The drop closes it in an idle, because
-  the drag still holds its modal grab inside `acceptDrop`.
+  hides them, the files stay. Adding copies the entry (`copyEntry`). A drop
+  puts it at the gap and F on top, an existing one moves there, so a drag
+  inside the panel changes the order. Sensitive and expired entries are
+  refused, and so is a new one once there are `history-size` favorites
+  (lowering the limit removes nothing). No favorite is marked as current. A
+  click sets it in both selections (files in CLIPBOARD only) and closes the
+  window, without adding it to the history. A drop on a column adds a copy
+  there and sets it in that selection, and the window stays open.
   In the window the favorites are the last column, so search, blur, delete,
   undo and the keyboard work as in the others. It is drawn as a panel in a
   `BinLayout` over the lists, and a narrow tab keeps a strip of its own at
@@ -175,8 +188,9 @@ are covered as well.
   motion events, not `hover`, which a resting pointer does not update),
   while an entry that can be added is dragged over it (a DND drag monitor,
   because a drag holds the events), and while the keyboard position is in
-  it. It goes back after 300 ms, or at once when a favorite is dragged out,
-  so that the column under it can take the drop. Left and Shift+Tab go
+  it. It goes back after 300 ms. During a drag only the drag counts, and it
+  goes back at once when the pointer leaves it, so that the column under it
+  can take the drop. Left and Shift+Tab go
   backwards through the columns. While searching the tab shows the number of
   matches and is marked when there are some.
 - **Scroll position.** A redraw (a new capture while the window is open)

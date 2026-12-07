@@ -100,6 +100,30 @@ function copyEntry(entry) {
     return { kind, text, mime, bytes, width, height, qr, key, sensitive, uris };
 }
 
+// Put entry into list in front of the entry with key beforeKey (null: at
+// the end), taking out an entry with the same content first. Returns its
+// index.
+function insertBefore(list, entry, beforeKey) {
+    const old = list.findIndex(e => e.key === entry.key);
+    if (old >= 0)
+        list.splice(old, 1);
+    let i = beforeKey === null ? list.length : list.findIndex(e => e.key === beforeKey);
+    if (i < 0)
+        i = 0;
+    list.splice(i, 0, entry);
+    return i;
+}
+
+// A time between the entries around a place in a list that is newest
+// first, so that the order by time stays the order of the list.
+function timeBetween(newer, older) {
+    if (!newer)
+        return GLib.get_real_time();
+    if (!older)
+        return newer.time - 1;
+    return Math.floor((newer.time + older.time) / 2);
+}
+
 // A files entry from its URIs. Its text (the paths, one per line) is what
 // search and the viewer use.
 var filesEntry = function (uris) {
@@ -676,6 +700,46 @@ class WayclipApplet extends Applet.IconApplet {
         this._historyChanged();
     }
 
+    // Like _record(), but in front of the entry with key beforeKey (a drop
+    // in the window). In merge mode the place is one in the merged view: the
+    // entry goes into the clipboard list at its time, and out of the other.
+    _place(k, entry, beforeKey) {
+        const list = this._hist[k];
+        let stored = list.find(e => e.key === entry.key);
+        if (!stored) {
+            stored = entry;
+            stored.origin = k;
+            this._checkSensitive(stored);
+            if (stored.kind === 'image' && stored.qr === null)
+                this._decodeQr(stored);
+        }
+        if (this.merge_selections) {
+            const view = this._mergedView().filter(e => e.key !== entry.key);
+            let i = beforeKey === null ? view.length : view.findIndex(e => e.key === beforeKey);
+            if (i < 0)
+                i = 0;
+            stored.time = timeBetween(view[i - 1], view[i]);
+            for (const other of ['clipboard', 'primary']) {
+                const idx = this._hist[other].findIndex(e => e.key === entry.key);
+                if (idx >= 0)
+                    this._hist[other].splice(idx, 1);
+            }
+            const at = list.findIndex(e => e.time < stored.time);
+            list.splice(at < 0 ? list.length : at, 0, stored);
+        } else {
+            const i = insertBefore(list, stored, beforeKey);
+            stored.time = timeBetween(list[i - 1], list[i + 1]);
+        }
+        // Over the limit: the oldest other entry goes, not the one placed.
+        const max = k === 'primary' ? this.primary_history_size : this.history_size;
+        while (list.length > max) {
+            const last = list[list.length - 1] === stored ? list.length - 2 : list.length - 1;
+            list.splice(last, 1);
+        }
+        this._historyChanged();
+        return stored;
+    }
+
     _findEntry(key) {
         return this._hist.clipboard.find(e => e.key === key) ||
                this._hist.primary.find(e => e.key === key) || null;
@@ -784,9 +848,9 @@ class WayclipApplet extends Applet.IconApplet {
                 subtitle: merged ? _('Click: set and close') : _('Click: both clipboards · Drag: one of them'),
                 icon: 'wayclip-star-symbolic',
                 entries: this._favs,
-                current: this._current.clipboard,
-                other: merged ? null : this._current.primary,
-                otherIcon: 'input-mouse-symbolic',
+                // All equal: none of them is marked as the one in use.
+                current: null,
+                other: null,
                 qrEnabled: false,
                 tracked: true,
             });
@@ -798,11 +862,9 @@ class WayclipApplet extends Applet.IconApplet {
         return k === 'favorites' ? this._favs : this._hist[k];
     }
 
-    // Only marks the entry as the active one; the order stays as the
-    // entries arrived (it changes only by a drag to the other column).
-    // A favorite goes into both selections (from its own column), or into
-    // the one of the column it is dropped on. It is not added to the
-    // history.
+    // Only marks the entry as the active one; the order stays as it is
+    // (it changes only by a drag). A click on a favorite puts it into both
+    // selections without adding it to the history.
     windowActivate(entry, colKey) {
         if (this._isExpired(entry))
             return;
@@ -830,18 +892,23 @@ class WayclipApplet extends Applet.IconApplet {
         this._log(`window: ${codes.length} code(s) added to ${k}`);
     }
 
-    windowTransfer(entry, fromKey, toKey) {
+    // A drag in the window: a copy of entry goes in front of the entry with
+    // key beforeKey (null: at the end) and into the selection of that
+    // column. A favorite stays a favorite (always a copy).
+    windowTransfer(entry, fromKey, toKey, beforeKey = null) {
         if (toKey === 'favorites') {
-            this.windowAddFavorite(entry);
-            return;
-        }
-        if (fromKey === 'favorites') {
-            this.windowActivate(entry, toKey);
+            this.windowAddFavorite(entry, beforeKey);
             return;
         }
         if (this._isExpired(entry))
             return;
-        const stored = this._record(toKey, copyEntry(entry));
+        const k = toKey === 'merged' ? 'clipboard' : toKey;
+        const stored = this._place(k, copyEntry(entry), beforeKey);
+        if (fromKey === 'favorites') {
+            this.windowActivate(stored, toKey);
+            this._log(`window: favorite -> ${toKey}`);
+            return;
+        }
         if (this.drag_action === 'move') {
             const list = this._hist[fromKey];
             const idx = list.findIndex(e => e.key === entry.key);
@@ -893,16 +960,17 @@ class WayclipApplet extends Applet.IconApplet {
         return this._favs.some(e => e.key === entry.key) || this._favs.length < this.history_size;
     }
 
-    // A copy goes on top of the favorites; the entry stays where it is.
-    windowAddFavorite(entry) {
+    // A copy goes into the favorites in front of the one with key beforeKey
+    // (on top when not given, null: at the end). One that is there already
+    // moves there. The entry itself stays where it is.
+    windowAddFavorite(entry, beforeKey) {
         if (!this.canAddFavorite(entry))
             return false;
-        const idx = this._favs.findIndex(e => e.key === entry.key);
-        const fav = idx >= 0 ? this._favs.splice(idx, 1)[0] : copyEntry(entry);
+        const fav = this._favs.find(e => e.key === entry.key) || copyEntry(entry);
         delete fav.sensitive;
         fav.origin = 'clipboard';
         fav.time = GLib.get_real_time();
-        this._favs.unshift(fav);
+        insertBefore(this._favs, fav, beforeKey === undefined ? (this._favs[0] || { key: null }).key : beforeKey);
         this._log('window: favorite added');
         this._favoritesChanged();
         return true;
