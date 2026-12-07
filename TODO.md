@@ -104,6 +104,8 @@ Chování:
       Řádky jí animovaně udělají místo, u okraje seznam roluje.
 - [x] Přetažením jde řadit oblíbené i sloupce schránek (i sloučený).
 - [x] Puštěná položka plynule dojede na místo, pak se seznam překreslí.
+- [x] Po dosednutí se seznamy nepřekreslují celé (to na chvíli zastavilo
+      Cinnamon i kurzor), jen se na místo mezery vloží jeden řádek.
 - [x] Po dosednutí se už nic nedorovnává (mezera pod řádkem se smrští
       s ním, i při mazání).
 - [x] Bez fajfky u aktuální položky, stačí podbarvení. Text taženého

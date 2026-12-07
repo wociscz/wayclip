@@ -427,9 +427,8 @@ class Row {
         this.matches = true;
         this.removing = false;
 
-        const isCurrent = entry.key === col.current;
         this.actor = new St.Button({
-            style_class: 'wayclip-row' + (isCurrent ? ' wayclip-row-current' : ''),
+            style_class: 'wayclip-row',
             can_focus: true,
             track_hover: true,
             x_expand: true,
@@ -472,8 +471,11 @@ class Row {
         }
 
         // Also what the other selection holds right now.
-        if (col.other !== null && entry.key === col.other)
-            box.add_child(icon(col.otherIcon, 14, 'wayclip-other-mark'));
+        if (col.otherIcon) {
+            this._otherMark = icon(col.otherIcon, 14, 'wayclip-other-mark');
+            box.add_child(this._otherMark);
+        }
+        this.setState(col);
 
         // Sensitive: a clock face whose filled part shows the time left.
         if (entry.sensitive)
@@ -528,6 +530,14 @@ class Row {
 
     get shown() {
         return this.matches && !this.removing;
+    }
+
+    // Which selection holds the entry now: the current one is highlighted,
+    // the other one has its icon.
+    setState(col) {
+        toggleClass(this.actor, 'wayclip-row-current', this.entry.key === col.current);
+        if (this._otherMark)
+            this._otherMark.visible = col.other !== null && col.other !== undefined && this.entry.key === col.other;
     }
 
     setBlurred(blurred) {
@@ -1519,17 +1529,100 @@ var ClipWindow = class ClipWindow {
         this._glide(dragActor, gap.actor, row.actor, () => {
             this._dropping = false;
             if (this.isOpen)
-                this._build();
+                this._settleDrop(gap);
         });
     }
 
+    // After a drop, bring the rows in line with the data without a redraw
+    // of the lists (that blocks Cinnamon, and the pointer with it, for a
+    // moment): the rows that shrank away go, the dropped entry gets a new
+    // row in place of the gap, and the others only update which selection
+    // holds them. Anything else changed meanwhile: a plain redraw.
+    _settleDrop(gap) {
+        const model = this._applet.getWindowModel();
+        this._model = model;
+        if (model.merged !== this.merged || model.columns.length !== this._columns.length ||
+            model.columns.some((col, i) => col.key !== this._columns[i].key)) {
+            this._build();
+            return;
+        }
+        if (this._selected && this._selected.removing)
+            this._select(null);
+        let rebuild = false;
+        model.columns.forEach((col, i) => {
+            const column = this._columns[i];
+            const entries = new Set(col.entries);
+            // Gone from the data (pushed over the limit): shrink away.
+            for (const row of column.rows) {
+                if (!row.removing && !entries.has(row.entry))
+                    this._shrinkRow(row);
+            }
+            const have = new Set(column.rows.filter(r => !r.removing).map(r => r.entry));
+            const missing = col.entries.filter(e => !have.has(e));
+            if (missing.length === 1 && column === gap.column && gap.actor.get_parent() === column.list) {
+                const row = new Row(this, col, missing[0]);
+                row.actor.visible = row.setSearch(this._query);
+                column.list.insert_child_above(row.actor, gap.actor);
+                gap.actor.destroy();
+            } else if (missing.length > 0) {
+                rebuild = true;
+            }
+            // The rows in the order the list shows them (the array stays the
+            // same object: rows that shrink away take themselves out of it).
+            const ordered = column.list.get_children().map(a => a._delegate).filter(r => r instanceof Row);
+            column.rows.splice(0, column.rows.length, ...ordered);
+            const order = column.rows.filter(r => !r.removing).map(r => r.entry);
+            if (order.length !== col.entries.length || order.some((e, j) => e !== col.entries[j]))
+                rebuild = true;
+            for (const row of column.rows)
+                row.setState(col);
+            this._updateEmpty(column);
+        });
+        if (this._gap === gap)
+            this._gap = null;
+        if (rebuild) {
+            this._build();
+            return;
+        }
+        if (this._pendingFocus) {
+            const { colKey, key } = this._pendingFocus;
+            this._pendingFocus = null;
+            const c = this._columns.findIndex(col => col.key === colKey);
+            const r = c >= 0 ? this._shownRows(c).findIndex(row => row.entry.key === key) : -1;
+            if (r >= 0)
+                this._focus = { col: c, row: r };
+        }
+        this._focusRow(this._focus.col, this._focus.row, false);
+    }
+
+    // The row goes away like a deleted one, but faster, and removes itself.
     _shrinkRow(row) {
+        const column = this._columns.find(c => c.rows.includes(row));
         row.removing = true;
         const actor = row.actor;
         actor.reactive = false;
         actor.clip_to_allocation = true;
         actor.height = actor.height;
-        actor.ease({ height: 0, margin_bottom: 0, opacity: 0, duration: DROP_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
+        let gone = false;
+        actor.connect('destroy', () => {
+            gone = true;
+        });
+        actor.ease({
+            height: 0,
+            margin_bottom: 0,
+            opacity: 0,
+            duration: DROP_MS,
+            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            onStopped: () => {
+                if (column) {
+                    const i = column.rows.indexOf(row);
+                    if (i >= 0)
+                        column.rows.splice(i, 1);
+                }
+                if (!gone)
+                    actor.destroy();
+            },
+        });
     }
 
     // Move the drag actor into the gap. The gap may move meanwhile (rows

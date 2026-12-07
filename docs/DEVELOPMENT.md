@@ -96,13 +96,18 @@ are covered as well.
   the window, where DND does not destroy it) and glides it into the gap with
   a `Clutter.Timeline` that reads the gap's position on every frame, because
   the rows the entry leaves (its old place, the source column when it
-  moves, the same content in the target) shrink meanwhile. Only then the
-  lists are redrawn, and every row is already where the redraw puts it.
-  For that the space under a row is its own `margin_bottom`, not the list's
-  spacing: a row shrinking to height 0 would keep the spacing until it is
-  removed, and the rows below would jump by it. The margin shrinks with the
-  row (also when deleting, and grows back with Ctrl+Z).
-  Other redraws wait until then. Within one column only the order changes,
+  moves, the same content in the target) shrink meanwhile. The lists are
+  not redrawn after it: building them takes about 50 ms of JavaScript plus
+  the layout of every row, and Cinnamon, with the pointer, stands still
+  meanwhile. `_settleDrop()` puts one new row in place of the gap, the rows
+  that shrank remove themselves, and the other rows only update which
+  selection holds them (`Row.setState`). When the rows do not match the
+  data then (something else changed meanwhile), it falls back to a redraw.
+  The space under a row is its own `margin_bottom`, not the list's spacing:
+  a row shrinking to height 0 would keep the spacing until it is removed,
+  and the rows below would jump by it. The margin shrinks with the row (also
+  when deleting, and grows back with Ctrl+Z). Other redraws wait until the
+  drop has settled. Within one column only the order changes,
   no selection is set. Thumbnails are cached by the image bytes, which
   copies share, so a copied image does not blink while it decodes.
 - **Owner gone.** When the clipboard owner disappears (application closed),
