@@ -109,6 +109,9 @@ class WayclipApplet extends Applet.IconApplet {
         // Key of the entry currently owning each selection, or null when
         // unknown (not read, sensitive, unsupported type).
         this._current = { clipboard: null, primary: null };
+        // The deadline of the sensitive content each selection holds. Kept
+        // apart from the history: deleting the entry must not cancel it.
+        this._held = { clipboard: null, primary: null };
         // Sources we installed ourselves, to recognise our own echo.
         this._ownSource = { clipboard: null, primary: null };
         this._cancellables = { clipboard: null, primary: null };
@@ -395,6 +398,7 @@ class WayclipApplet extends Applet.IconApplet {
     async _capture(type, initial = false) {
         const k = keyOf(type);
         this._current[k] = null;
+        this._held[k] = null;
         this._changed();
 
         // An untracked selection is ignored completely: no history and, in
@@ -466,6 +470,7 @@ class WayclipApplet extends Applet.IconApplet {
             // Ctrl+C pressed within the settle time): it lives in the
             // clipboard column, no second entry.
             this._log('primary: same as clipboard, not recorded');
+            this._held[k] = this._held.clipboard;
             this._changed();
             return;
         }
@@ -474,6 +479,8 @@ class WayclipApplet extends Applet.IconApplet {
         // Copied again: the time starts anew.
         if (entry.sensitive)
             entry.sensitive.expires = GLib.get_monotonic_time() + entry.sensitive.duration;
+        this._held[k] = entry.sensitive || null;
+        this._armExpiry();
 
         if (k === 'clipboard' && !initial) {
             // Text is usually selected with the mouse before Ctrl+C: the copy
@@ -512,6 +519,7 @@ class WayclipApplet extends Applet.IconApplet {
         const k = keyOf(type);
         const lastKey = this._current[k];
         this._current[k] = null;
+        this._held[k] = null;
         this._changed();
 
         if (type !== CLIPBOARD || !this.restore_on_owner_loss || !lastKey)
@@ -596,6 +604,8 @@ class WayclipApplet extends Applet.IconApplet {
         this._ownSource[k] = source;
         this._selection.set_owner(type, source);
         this._current[k] = entry.key;
+        this._held[k] = entry.sensitive || null;
+        this._armExpiry();
         this._changed();
     }
 
@@ -665,7 +675,7 @@ class WayclipApplet extends Applet.IconApplet {
     // Only marks the entry as the active one; the order stays as the
     // entries arrived (it changes only by a drag to the other column).
     windowActivate(entry, colKey) {
-        if (entry.kind === 'expired')
+        if (this._isExpired(entry))
             return;
         if (colKey === 'merged') {
             this._setOwner(CLIPBOARD, entry);
@@ -690,7 +700,7 @@ class WayclipApplet extends Applet.IconApplet {
     }
 
     windowTransfer(entry, fromKey, toKey) {
-        if (entry.kind === 'expired')
+        if (this._isExpired(entry))
             return;
         const stored = this._record(toKey, copyEntry(entry));
         if (this.drag_action === 'move') {
@@ -799,6 +809,8 @@ class WayclipApplet extends Applet.IconApplet {
                 if (e.sensitive)
                     next = Math.min(next, e.sensitive.expires);
             }
+            if (this._held[k])
+                next = Math.min(next, this._held[k].expires);
         }
         if (next === Infinity || this._destroyed)
             return;
@@ -821,8 +833,15 @@ class WayclipApplet extends Applet.IconApplet {
                     continue;
                 list[i] = { kind: 'expired', name: e.sensitive.name, key: `x:${++this._expiredSeq}`,
                             origin: k, time: e.time };
-                this._clearIfHolding(e);
                 this._log(`${k}: sensitive entry (${e.sensitive.name}) expired`);
+                changed = true;
+            }
+        }
+        for (const type of [CLIPBOARD, PRIMARY]) {
+            const k = keyOf(type);
+            const held = this._held[k];
+            if (held && held.expires <= now) {
+                this._emptySelection(type);
                 changed = true;
             }
         }
@@ -832,18 +851,21 @@ class WayclipApplet extends Applet.IconApplet {
             this._armExpiry();
     }
 
-    // Empty a selection that still holds the expired content.
-    _clearIfHolding(entry) {
-        for (const type of [CLIPBOARD, PRIMARY]) {
-            const k = keyOf(type);
-            if (this._current[k] !== entry.key)
-                continue;
-            const source = Meta.SelectionSourceMemory.new(TEXT_OUT_MIME, new GLib.Bytes(new Uint8Array(0)));
-            this._ownSource[k] = source;
-            this._selection.set_owner(type, source);
-            this._current[k] = null;
-            this._log(`${k}: emptied, it held expired sensitive content`);
-        }
+    // The selection held sensitive content whose time is up.
+    _emptySelection(type) {
+        const k = keyOf(type);
+        const source = Meta.SelectionSourceMemory.new(TEXT_OUT_MIME, new GLib.Bytes(new Uint8Array(0)));
+        this._ownSource[k] = source;
+        this._selection.set_owner(type, source);
+        this._current[k] = null;
+        this._held[k] = null;
+        this._log(`${k}: emptied, it held expired sensitive content`);
+    }
+
+    // An entry object the window may still hold after its time ran out.
+    _isExpired(entry) {
+        return entry.kind === 'expired' ||
+            (!!entry.sensitive && entry.sensitive.expires <= GLib.get_monotonic_time());
     }
 
     // ---- QR codes --------------------------------------------------------

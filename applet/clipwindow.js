@@ -880,6 +880,12 @@ var ClipWindow = class ClipWindow {
         if (this._searching)
             this._applySearch(false);
 
+        // The viewer shows an entry that is gone (deleted or expired).
+        if (this._viewer && !model.columns.some(c => c.entries.includes(this._viewer.row.entry))) {
+            this._viewer.actor.destroy();
+            this._viewer = null;
+        }
+
         // Restore the keyboard position as far as it still exists.
         this._focus.col = Math.min(this._focus.col, this._columns.length - 1);
         this._focusRow(this._focus.col, this._focus.row, false);

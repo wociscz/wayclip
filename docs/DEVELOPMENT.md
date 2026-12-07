@@ -129,8 +129,12 @@ are covered as well.
   normal again). A new copy of the same content starts the time anew, a drag
   to the other column shares the deadline (`copyEntry`). One timer runs for
   the nearest deadline. When it fires, the entry is replaced in its list by
-  `{ kind: 'expired', name }`, and a selection still holding it gets an empty
-  `SelectionSourceMemory`. The store skips both kinds, and the owner-loss
+  `{ kind: 'expired', name }`. Each selection keeps the deadline of the
+  sensitive content it holds (`_held`), apart from the history, so deleting
+  the entry or clearing the history does not cancel it. When that deadline
+  passes the selection gets an empty `SelectionSourceMemory`. The window
+  closes a viewer whose entry is gone, and the applet refuses to set or move
+  an entry object whose time is up. The store skips both kinds, and the owner-loss
   restore never offers a sensitive entry. In the window a sensitive row has a
   clock (`St.DrawingArea`, redrawn every 500 ms while open). A note row
   cannot be set, dragged, viewed or found, only deleted.
