@@ -5,6 +5,16 @@ Pracovní seznam pro větev `v1.2.0`. Před sloučením do `main` ho smažeme.
 Hotovo už v této větvi: mazání položky pod myší s animací, hledání (K),
 režim soukromí (rozmazání, X), prohlížeč řeže dlouhé texty podle bajtů.
 
+## Stav
+
+Hotovo a commitnuto: A, B, C, D. Další na řadě je E (oblíbené), pak F.
+
+Poznámky pro testování naživo (přes `org.Cinnamon.Eval`): pracovat jen
+s vloženými `wayclip-test*` položkami a hledat je podle textu, hlídat
+limit délky historie (vložení vytlačí nejstarší skutečnou položku),
+po testu vrátit nastavení i obsah schránek. Virtuální klávesnice
+neposílá aplikacím Ctrl, Wayclip ale klávesy z ní dostává.
+
 ## A. Vrácení smazání (Ctrl+Z)
 
 - [x] Ctrl+Z vrátí naposledy smazanou položku na její původní místo
@@ -54,9 +64,8 @@ Chování:
 
 ## D. Kopírování souborů
 
-- [x] Nemo nabízí `x-special/gnome-copied-files` a `text/uri-list`
-      (v binárce). Naživo přes Ctrl+C neověřeno: virtuální klávesnice
-      neposílá Ctrl. **Jan: zkusit Ctrl+C v Nemu a Ctrl+V z historie.**
+- [x] Nemo nabízí `x-special/gnome-copied-files` a `text/uri-list`.
+      Jan ověřil naživo: Ctrl+C v Nemu a Ctrl+V z historie funguje.
 - [x] Uložit seznam s položkou, při výběru z historie nabídnout znovu
       (`x-special/gnome-copied-files`, Muffin umí jen jeden typ, takže
       se taková položka nevloží jako text).
