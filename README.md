@@ -73,6 +73,10 @@ native Wayland and XWayland applications alike.
   and from the clipboard. The patterns can be edited in the settings.
 - **Privacy mode.** For screen sharing and streaming, the window can open with
   all contents blurred. X shows them.
+- **Favorites.** Keep entries you use often in a panel at the right edge of the
+  window. Drag an entry onto it, or press F. A click sets a favorite in both
+  clipboards. Favorites are saved to disk even when the history is not, and
+  *Clear history* keeps them.
 - **English and Czech.**
 
 | Panel menu | Merged clipboards |
@@ -89,6 +93,10 @@ Open the window with **Ctrl+Alt+H** or from the panel icon → *Show clipboards*
 | Move between entries | – | ↑ ↓, Page Up/Down, Home/End |
 | Switch columns | – | Tab, ← → |
 | Copy/move an entry to the other clipboard | drag it to the other column | – |
+| Add an entry to the favorites | drag it onto the star at the right edge | F |
+| Open the favorites | point at the star | Tab, ← → |
+| Set a favorite in both clipboards (and close) | click | Enter / Space |
+| Set a favorite in one clipboard (and close) | drag it onto that column | – |
 | Show the whole text or a larger image | eye button | V |
 | Scroll the text, back to the list | wheel, click outside | ↑ ↓, Page Up/Down, Home/End, Esc |
 | Add the text of QR/bar codes in an image | code button | Q |
@@ -99,8 +107,13 @@ Open the window with **Ctrl+Alt+H** or from the panel icon → *Show clipboards*
 | Close | click outside | Esc |
 | Settings | gear in the top right corner | – |
 
-Delete removes the entry under the mouse. When the mouse is not over an entry,
-or the keyboard moved since the mouse did, it removes the selected one.
+Delete and F act on the entry under the mouse. When the mouse is not over an
+entry, or the keyboard moved since the mouse did, they act on the selected one.
+
+The favorites panel slides out while the mouse is on it, while you drag an
+entry over it, and while the keyboard selection is in it. Search and privacy
+mode apply to it as well. There can be as many favorites as the clipboard
+history length. Sensitive data cannot be added.
 
 Search ignores case and accents. Matches are marked in the list. When a match
 is only in the part of the text the row does not show, the eye button is marked
@@ -173,6 +186,7 @@ in `~/.local`.
 | History folder | `~/.local/state/wayclip` |
 | Dragging an item to the other clipboard | copy |
 | Privacy mode: blur the contents when the window opens | off |
+| Favorites in the clipboard window | on |
 | Show the clipboard window | Ctrl+Alt+H |
 | Debug output to the log | off |
 
@@ -192,6 +206,9 @@ in `~/.local`.
   switch persistence off if that matters to you.
 - The debug log records clipboard *events* (type, size, timing), never their
   content.
+- Favorites are always saved to disk (`favorites.json` and `fav-*.png` in the
+  history folder), even with *Save the history to disk* off. Do not keep
+  passwords in them. Turning favorites off hides them and keeps the files.
 - Privacy mode blurs the contents in the window until you show them, for
   screen sharing and streaming. It only covers the Wayclip window.
 - QR/bar code detection runs locally (`zbarimg`) on a temporary private file

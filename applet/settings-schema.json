@@ -244,6 +244,21 @@
         "description": "Privacy mode: blur the contents when the window opens",
         "tooltip": "For screen sharing and streaming. X or the eye button in the window shows them."
     },
+    "head-favorites": {
+        "type": "header",
+        "description": "Favorites"
+    },
+    "favorites": {
+        "type": "switch",
+        "default": true,
+        "description": "Favorites in the clipboard window",
+        "tooltip": "A column at the right edge of the window for entries you use often. Drag an entry onto it, or press F on it, to add it. Clicking a favorite sets it in both clipboards, dragging it onto a column sets it in that one. There can be as many favorites as the clipboard history length. Clearing the history keeps them. Turning this off hides them, they stay saved."
+    },
+    "favorites-note": {
+        "type": "label",
+        "description": "Favorites are always saved to disk, even when the history is not.\nDo not keep passwords or other confidential data in them.",
+        "dependency": "favorites"
+    },
     "head-keys": {
         "type": "header",
         "description": "Keyboard shortcuts"

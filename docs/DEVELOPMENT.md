@@ -46,7 +46,7 @@ are covered as well.
 |---|---|
 | `applet/applet.js` | Selections, history, settings, panel menu |
 | `applet/clipwindow.js` | The clipboard window (modal overlay drawn by Cinnamon) |
-| `applet/store.js` | History on disk |
+| `applet/store.js` | History and favorites on disk |
 | `applet/settings_widgets.py` | Custom widget for the settings dialog (history folder) |
 | `applet/settings-schema.json` | Settings |
 | `applet/stylesheet.css` | Window styles |
@@ -112,7 +112,7 @@ are covered as well.
   through a redraw: the row fades out, its height eases to 0 and only then is
   it destroyed, so the rows below slide up. The `refresh()` that the delete
   triggers is skipped, and other refreshes wait until no row is going away.
-  Del picks the row under the pointer (a stage pick at key press, not the
+  Del and F pick the row under the pointer (a stage pick at key press, not the
   `hover` flag, which goes stale when rows slide under a resting pointer),
   unless the keyboard moved since the last pointer motion. Then it takes the
   keyboard position. Clutter updates `hover` only on pointer motion, so the
@@ -152,6 +152,33 @@ are covered as well.
   arrived again meanwhile). The window keeps these on a stack until it
   closes. Ctrl+Z inserts the row at its place and lets it grow in, again
   without a redraw.
+- **Favorites** are a list of their own (`_favs`), not part of `_hist`, so
+  that clearing the history and its store never touch them. A second
+  `HistoryStore` keeps them in the history folder as `favorites.json` and
+  `fav-<sha1>.png` (the history's store deletes every `img-*.png` it does not
+  know). They are loaded at startup and saved on every change, whatever
+  `persist-history` says, and they move with the folder. The switch only
+  hides them, the files stay. Adding copies the entry (`copyEntry`) and moves
+  an existing one to the top. Sensitive and expired entries are refused, and
+  so is a new one once there are `history-size` favorites (lowering the limit
+  removes nothing). A favorite never goes into the history: a click sets it
+  in both selections (files in CLIPBOARD only), a drop on a column sets it in
+  that one, and both close the window. The drop closes it in an idle, because
+  the drag still holds its modal grab inside `acceptDrop`.
+  In the window the favorites are the last column, so search, blur, delete,
+  undo and the keyboard work as in the others. It is drawn as a panel in a
+  `BinLayout` over the lists, and a narrow tab keeps a strip of its own at
+  the right edge. Hidden, the panel is moved past the edge of the clipping
+  area by `translation_x`: picking respects the clip, so nothing there takes
+  the pointer, and the rows stay mapped (one may hold the key focus). It is
+  out while the pointer is on the tab or on the panel (computed from the
+  motion events, not `hover`, which a resting pointer does not update),
+  while an entry that can be added is dragged over it (a DND drag monitor,
+  because a drag holds the events), and while the keyboard position is in
+  it. It goes back after 300 ms, or at once when a favorite is dragged out,
+  so that the column under it can take the drop. Left and Shift+Tab go
+  backwards through the columns. While searching the tab shows the number of
+  matches and is marked when there are some.
 - **Scroll position.** A redraw (a new capture while the window is open)
   builds new lists. Each one is scrolled to where the old one was in the
   stage's `before-paint` of the first frame after the layout: the

@@ -7,7 +7,12 @@ režim soukromí (rozmazání, X), prohlížeč řeže dlouhé texty podle bajt�
 
 ## Stav
 
-Hotovo a commitnuto: A, B, C, D. Další na řadě je E (oblíbené), pak F.
+Hotovo a commitnuto: A, B, C, D, E. Další na řadě je F.
+
+E zbývá ověřit rukama (Jan): skutečné najetí myší na ouško a tažení
+myší do oblíbených a z nich na sloupec. Přes Eval prošlo vysunutí,
+hledání, Tab/šipky, mazání s Ctrl+Z, klik (obě schránky), sloučený
+režim, vypnutí přepínače a ukládání. Tažení jen simulované.
 
 Poznámky pro testování naživo (přes `org.Cinnamon.Eval`): pracovat jen
 s vloženými `wayclip-test*` položkami a hledat je podle textu, hlídat
@@ -76,22 +81,28 @@ Chování:
 
 ## E. Oblíbené
 
-- [ ] Třetí sloupec vpravo, sbalený do úzkého ouška. Rozbalí se po
+- [x] Třetí sloupec vpravo, sbalený do úzkého ouška. Rozbalí se po
       najetí myší a při tažení položky nad ouško. Překrývá sloupce,
       nemění jejich šířku.
-- [ ] Přetažení položky ze schránky do oblíbených ji přidá (zkopíruje).
-- [ ] Klik na oblíbenou ji nastaví do obou schránek. Přetažení na
+- [x] Přetažení položky ze schránky do oblíbených ji přidá (zkopíruje).
+- [x] Klik na oblíbenou ji nastaví do obou schránek. Přetažení na
       sloupec ji nastaví jen do té schránky. Ve sloučeném režimu obojí
       stejně.
-- [ ] Odebrání z oblíbených křížkem (a Ctrl+Z).
-- [ ] Limit podle nastavení délky historie schránky.
-- [ ] Vlastní přepínač v nastavení. Když je zapnutý, oblíbené se
+- [x] Odebrání z oblíbených křížkem (a Ctrl+Z).
+- [x] Limit podle nastavení délky historie schránky.
+- [x] Vlastní přepínač v nastavení. Když je zapnutý, oblíbené se
       ukládají na disk vždy (i bez ukládání historie) a „Vymazat
       historii“ je nemaže. U přepínače poznámka: nedávat do oblíbených
       důvěrné údaje, ukládají se na disk.
-- [ ] Citlivé údaje (C) do oblíbených nejdou.
-- [ ] Klávesnice: Tab/šipky projdou i do oblíbených.
-- [ ] Hledání a režim soukromí platí i pro oblíbené.
+- [x] Citlivé údaje (C) do oblíbených nejdou.
+- [x] Klávesnice: Tab/šipky projdou i do oblíbených.
+- [x] Hledání a režim soukromí platí i pro oblíbené.
+- [x] Navíc klávesa F přidá položku do oblíbených.
+
+Rozhodnuto bez ptaní (dá se změnit): plné oblíbené další nepřijmou
+(nejstarší se nemaže), snížení limitu nic nesmaže, vypnutí přepínače
+oblíbené jen skryje a soubory nechá, klik ani přetažení oblíbené
+nepřidá do historie.
 
 ## F. Před vydáním 1.2.0
 

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: wayclip@woc.is\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-07 11:50+0100\n"
+"POT-Creation-Date: 2026-12-07 12:41+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,189 +17,205 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: applet.js:686
+#: applet.js:744
 msgid "Merged clipboards"
 msgstr ""
 
-#: applet.js:687
+#: applet.js:745
 msgid "Ctrl+V and middle click paste the same"
 msgstr ""
 
-#: applet.js:701
+#: applet.js:756
 msgid "Clipboard"
 msgstr ""
 
-#: applet.js:712
+#: applet.js:767
 msgid "Mouse selection"
 msgstr ""
 
-#: applet.js:713
+#: applet.js:768
 msgid "select → middle click"
 msgstr ""
 
-#: applet.js:1012
+#: applet.js:783
+msgid "Favorites"
+msgstr ""
+
+#: applet.js:784 clipwindow.js:1031
+msgid "Click: set and close"
+msgstr ""
+
+#: applet.js:784
+msgid "Click: both clipboards · Drag: one of them"
+msgstr ""
+
+#: applet.js:1129
 msgid "Show clipboards"
 msgstr ""
 
-#: applet.js:1017
+#: applet.js:1134
 #, javascript-format
 msgid "Show clipboards (%s)"
 msgstr ""
 
-#: applet.js:1023
+#: applet.js:1140
 msgid "Track Ctrl+C"
 msgstr ""
 
-#: applet.js:1024
+#: applet.js:1141
 msgid "Track mouse selection"
 msgstr ""
 
-#: applet.js:1025
+#: applet.js:1142
 msgid "Merge clipboards"
 msgstr ""
 
-#: applet.js:1028
+#: applet.js:1145
 msgid "Clear history"
 msgstr ""
 
-#: applet.js:1031
+#: applet.js:1148
 msgid "Settings…"
 msgstr ""
 
-#: applet.js:1053
+#: applet.js:1170
 msgid "Wayclip – clipboard history"
 msgstr ""
 
-#: applet.js:1053
+#: applet.js:1170
 msgid "Wayclip – tracking off"
 msgstr ""
 
-#: clipwindow.js:434
+#: clipwindow.js:446
 #, javascript-format
 msgid "Deleted: %s"
 msgstr ""
 
-#: clipwindow.js:439 clipwindow.js:1485
+#: clipwindow.js:451 clipwindow.js:1780
 #, javascript-format
 msgid "Image %d×%d"
 msgstr ""
 
-#: clipwindow.js:439 clipwindow.js:1494
+#: clipwindow.js:451 clipwindow.js:1789
 msgid "Image"
 msgstr ""
 
-#: clipwindow.js:820
+#: clipwindow.js:892
 msgid "Type to search"
 msgstr ""
 
-#: clipwindow.js:930 clipwindow.js:1241
+#: clipwindow.js:1025 clipwindow.js:1535
 msgid "Enter: set and close"
 msgstr ""
 
-#: clipwindow.js:930
+#: clipwindow.js:1025
 msgid "F3: show in full"
 msgstr ""
 
-#: clipwindow.js:930 clipwindow.js:941
+#: clipwindow.js:1025 clipwindow.js:1038
 msgid "Del: delete"
 msgstr ""
 
-#: clipwindow.js:931
+#: clipwindow.js:1026
 msgid "F2: show contents"
 msgstr ""
 
-#: clipwindow.js:931
+#: clipwindow.js:1026
 msgid "F2: hide contents"
 msgstr ""
 
-#: clipwindow.js:933 clipwindow.js:944
+#: clipwindow.js:1028 clipwindow.js:1041
 msgid "Ctrl+Z: undo"
 msgstr ""
 
-#: clipwindow.js:934
+#: clipwindow.js:1029
 msgid "Esc: show all"
 msgstr ""
 
-#: clipwindow.js:936
-msgid "Click: set and close"
-msgstr ""
-
-#: clipwindow.js:938
+#: clipwindow.js:1033
 msgid "Drag: move to the other clipboard"
 msgstr ""
 
-#: clipwindow.js:938
+#: clipwindow.js:1033
 msgid "Drag: copy to the other clipboard"
 msgstr ""
 
-#: clipwindow.js:940
+#: clipwindow.js:1035
+msgid "F: add to favorites"
+msgstr ""
+
+#: clipwindow.js:1037
 msgid "Q: add codes from the image"
 msgstr ""
 
-#: clipwindow.js:941
+#: clipwindow.js:1038
 msgid "V: show in full"
 msgstr ""
 
-#: clipwindow.js:941
+#: clipwindow.js:1038
 msgid "K: search"
 msgstr ""
 
-#: clipwindow.js:942 clipwindow.js:1242
+#: clipwindow.js:1039 clipwindow.js:1536
 msgid "X: show contents"
 msgstr ""
 
-#: clipwindow.js:942 clipwindow.js:1242
+#: clipwindow.js:1039 clipwindow.js:1536
 msgid "X: hide contents"
 msgstr ""
 
-#: clipwindow.js:945
+#: clipwindow.js:1042
 msgid "Esc: close"
 msgstr ""
 
-#: clipwindow.js:960
+#: clipwindow.js:1057
 #, javascript-format
 msgid "%s · tracking off"
 msgstr ""
 
-#: clipwindow.js:980
+#: clipwindow.js:1077
+msgid "Drag entries here, or press F on one"
+msgstr ""
+
+#: clipwindow.js:1078
 msgid "Nothing yet"
 msgstr ""
 
-#: clipwindow.js:980
+#: clipwindow.js:1078
 msgid "Empty"
 msgstr ""
 
-#: clipwindow.js:981
+#: clipwindow.js:1079
 msgid "No matches"
 msgstr ""
 
-#: clipwindow.js:1242
+#: clipwindow.js:1536
 msgid "Esc: back"
 msgstr ""
 
-#: clipwindow.js:1339
+#: clipwindow.js:1634
 msgid "Copied files"
 msgstr ""
 
-#: clipwindow.js:1339
+#: clipwindow.js:1634
 msgid "Whole text"
 msgstr ""
 
-#: clipwindow.js:1349
+#: clipwindow.js:1644
 msgid "Set and close"
 msgstr ""
 
-#: clipwindow.js:1382
+#: clipwindow.js:1677
 #, javascript-format
 msgid "Showing characters %s to %s of %s."
 msgstr ""
 
-#: clipwindow.js:1386
+#: clipwindow.js:1681
 #, javascript-format
 msgid "Showing the first %s of %s characters."
 msgstr ""
 
-#: clipwindow.js:1490
+#: clipwindow.js:1785
 msgid "Scaled down to fit the screen."
 msgstr ""
 
@@ -432,6 +448,25 @@ msgstr ""
 msgid ""
 "For screen sharing and streaming. X or the eye button in the window shows "
 "them."
+msgstr ""
+
+#. settings-schema.json:favorites->description
+msgid "Favorites in the clipboard window"
+msgstr ""
+
+#. settings-schema.json:favorites->tooltip
+msgid ""
+"A column at the right edge of the window for entries you use often. Drag an "
+"entry onto it, or press F on it, to add it. Clicking a favorite sets it in "
+"both clipboards, dragging it onto a column sets it in that one. There can be "
+"as many favorites as the clipboard history length. Clearing the history "
+"keeps them. Turning this off hides them, they stay saved."
+msgstr ""
+
+#. settings-schema.json:favorites-note->description
+msgid ""
+"Favorites are always saved to disk, even when the history is not.\n"
+"Do not keep passwords or other confidential data in them."
 msgstr ""
 
 #. settings-schema.json:head-keys->description

@@ -132,6 +132,9 @@ class WayclipApplet extends Applet.IconApplet {
 
         this._destroyed = false;
         this._hist = { clipboard: [], primary: [] };
+        // Favorites: kept by hand, saved apart from the history (see
+        // _loadFavorites).
+        this._favs = [];
         // Key of the entry currently owning each selection, or null when
         // unknown (not read, sensitive, unsupported type).
         this._current = { clipboard: null, primary: null };
@@ -161,6 +164,7 @@ class WayclipApplet extends Applet.IconApplet {
         this._expiryTimer = 0;
         this._expiredSeq = 0;
         this._compilePatterns();
+        this.settings.bind('favorites', 'favorites', this._changed);
         this.settings.bind('hotkey-show', 'hotkey_show', this._bindHotkey);
         this.settings.bind('persist-history', 'persist_history', this._onPersistChanged);
         // A "custom" settings type (full-path widget in settings_widgets.py)
@@ -175,6 +179,14 @@ class WayclipApplet extends Applet.IconApplet {
         if (!this.history_dir)
             this.history_dir = Store.defaultDir().get_uri();    // show the real default
         this._store.setDir(this._historyDirFile());
+        // Favorites live in the same folder, in their own files. They are
+        // loaded even while the switch is off, so that a folder change
+        // moves them too.
+        this._favsReady = false;
+        this._favStore = new Store.HistoryStore(() => ({ favorites: this._favs }),
+            m => this._log(m), m => this._logError(m), filesEntry,
+            { fileName: 'favorites.json', imagePrefix: 'fav', lists: ['favorites'] });
+        this._favStore.setDir(this._historyDirFile());
 
         this.menuManager = new PopupMenu.PopupMenuManager(this);
         this.menu = new Applet.AppletPopupMenu(this, orientation);
@@ -206,6 +218,7 @@ class WayclipApplet extends Applet.IconApplet {
 
         if (this.persist_history)
             this._loadHistory();
+        this._loadFavorites();
     }
 
     // ---- lifecycle -------------------------------------------------------
@@ -234,6 +247,10 @@ class WayclipApplet extends Applet.IconApplet {
             this._store.flush();
         else
             this._store.cancel();
+        if (this._favsReady)
+            this._favStore.flush();
+        else
+            this._favStore.cancel();
         Main.keybindingManager.removeXletHotKey(this, 'show-history');
         if (this._ownerChangedId) {
             this._selection.disconnect(this._ownerChangedId);
@@ -250,6 +267,7 @@ class WayclipApplet extends Applet.IconApplet {
             this._expiryTimer = 0;
         }
         this._hist = { clipboard: [], primary: [] };
+        this._favs = [];
         this.menu.removeAll();
         this.settings.finalize();
     }
@@ -299,6 +317,13 @@ class WayclipApplet extends Applet.IconApplet {
             this._store.scheduleSave();
     }
 
+    // The favorites changed: redraw and save (always, see the settings).
+    _favoritesChanged() {
+        this._changed();
+        if (this._favsReady)
+            this._favStore.scheduleSave();
+    }
+
     // ---- history on disk -------------------------------------------------
 
     get history_dir() {
@@ -337,6 +362,31 @@ class WayclipApplet extends Applet.IconApplet {
         this._trimHistory();    // also saves, which picks up the startup capture
     }
 
+    async _loadFavorites() {
+        let state;
+        try {
+            state = await this._favStore.load();
+        } catch (e) {
+            this._logError(`favorites load failed: ${e.message}`);
+            state = { favorites: [] };
+        }
+        if (this._destroyed)
+            return;
+        // Added meanwhile: stays on top, and is saved now.
+        const added = this._favs.length > 0;
+        const seen = new Set(this._favs.map(e => e.key));
+        for (const e of state.favorites) {
+            if (!seen.has(e.key)) {
+                e.origin = 'clipboard';
+                this._favs.push(e);
+            }
+        }
+        this._favsReady = true;
+        if (added)
+            this._favStore.scheduleSave();
+        this._changed();
+    }
+
     _onPersistChanged() {
         if (this.persist_history) {
             if (!this._storeReady)
@@ -364,6 +414,15 @@ class WayclipApplet extends Applet.IconApplet {
             this._store.scheduleSave();
             if (old)
                 this._store.wipe(old);
+        }
+        // The favorites move with it, whether the history is saved or not.
+        this._favStore.cancel();
+        this._favStore.setDir(dir);
+        if (this._favsReady) {
+            if (this._favs.length > 0)
+                this._favStore.scheduleSave();
+            if (old)
+                this._favStore.wipe(old);
         }
     }
 
@@ -678,25 +737,21 @@ class WayclipApplet extends Applet.IconApplet {
         if (qrEnabled)
             this._decodePending();
 
+        let columns;
         if (merged) {
-            return {
-                merged, dragMoves,
-                columns: [{
-                    key: 'merged',
-                    title: _('Merged clipboards'),
-                    subtitle: _('Ctrl+V and middle click paste the same'),
-                    icon: 'wayclip-symbolic',
-                    entries: this._mergedView(),
-                    current: this._current.clipboard,
-                    other: null,
-                    qrEnabled,
-                    tracked: this.track_clipboard || this.track_primary,
-                }],
-            };
-        }
-        return {
-            merged, dragMoves,
-            columns: [{
+            columns = [{
+                key: 'merged',
+                title: _('Merged clipboards'),
+                subtitle: _('Ctrl+V and middle click paste the same'),
+                icon: 'wayclip-symbolic',
+                entries: this._mergedView(),
+                current: this._current.clipboard,
+                other: null,
+                qrEnabled,
+                tracked: this.track_clipboard || this.track_primary,
+            }];
+        } else {
+            columns = [{
                 key: 'clipboard',
                 title: _('Clipboard'),
                 subtitle: 'Ctrl+C → Ctrl+V',
@@ -718,20 +773,44 @@ class WayclipApplet extends Applet.IconApplet {
                 otherIcon: 'edit-paste-symbolic',
                 qrEnabled,
                 tracked: this.track_primary,
-            }],
-        };
+            }];
+        }
+        // Favorites: the last column, drawn as a panel over the others.
+        if (this.favorites) {
+            columns.push({
+                key: 'favorites',
+                favorites: true,
+                title: _('Favorites'),
+                subtitle: merged ? _('Click: set and close') : _('Click: both clipboards · Drag: one of them'),
+                icon: 'wayclip-star-symbolic',
+                entries: this._favs,
+                current: this._current.clipboard,
+                other: merged ? null : this._current.primary,
+                otherIcon: 'input-mouse-symbolic',
+                qrEnabled: false,
+                tracked: true,
+            });
+        }
+        return { merged, dragMoves, columns };
+    }
+
+    _list(k) {
+        return k === 'favorites' ? this._favs : this._hist[k];
     }
 
     // Only marks the entry as the active one; the order stays as the
     // entries arrived (it changes only by a drag to the other column).
+    // A favorite goes into both selections (from its own column), or into
+    // the one of the column it is dropped on. It is not added to the
+    // history.
     windowActivate(entry, colKey) {
         if (this._isExpired(entry))
             return;
-        if (colKey === 'merged' && entry.kind === 'files') {
+        if (colKey === 'merged' || colKey === 'favorites') {
+            // Files belong to the clipboard only.
             this._setOwner(CLIPBOARD, entry);
-        } else if (colKey === 'merged') {
-            this._setOwner(CLIPBOARD, entry);
-            this._setOwner(PRIMARY, entry);
+            if (entry.kind !== 'files')
+                this._setOwner(PRIMARY, entry);
         } else {
             this._setOwner(typeOf(colKey), entry);
         }
@@ -752,6 +831,14 @@ class WayclipApplet extends Applet.IconApplet {
     }
 
     windowTransfer(entry, fromKey, toKey) {
+        if (toKey === 'favorites') {
+            this.windowAddFavorite(entry);
+            return;
+        }
+        if (fromKey === 'favorites') {
+            this.windowActivate(entry, toKey);
+            return;
+        }
         if (this._isExpired(entry))
             return;
         const stored = this._record(toKey, copyEntry(entry));
@@ -770,13 +857,16 @@ class WayclipApplet extends Applet.IconApplet {
     windowDelete(entry, colKey) {
         const removed = [];
         for (const k of colKey === 'merged' ? ['clipboard', 'primary'] : [colKey]) {
-            const list = this._hist[k];
+            const list = this._list(k);
             for (let i = list.length - 1; i >= 0; i--) {
                 if (list[i].key === entry.key)
                     removed.push({ k, index: i, entry: list.splice(i, 1)[0] });
             }
         }
-        this._historyChanged();
+        if (colKey === 'favorites')
+            this._favoritesChanged();
+        else
+            this._historyChanged();
         return removed;
     }
 
@@ -784,11 +874,38 @@ class WayclipApplet extends Applet.IconApplet {
     // same content has arrived again meanwhile.
     windowRestore(removed) {
         for (const r of [...removed].sort((a, b) => a.index - b.index)) {
-            const list = this._hist[r.k];
+            const list = this._list(r.k);
             if (!list.some(e => e.key === r.entry.key))
                 list.splice(Math.min(r.index, list.length), 0, r.entry);
         }
-        this._trimHistory();
+        if (removed.some(r => r.k === 'favorites'))
+            this._favoritesChanged();
+        else
+            this._trimHistory();
+    }
+
+    // Sensitive content and the notes of expired entries never become
+    // favorites. Once the list is as long as the clipboard history may be,
+    // only an entry that is there already can be added (it moves up).
+    canAddFavorite(entry) {
+        if (!this.favorites || entry.sensitive || this._isExpired(entry))
+            return false;
+        return this._favs.some(e => e.key === entry.key) || this._favs.length < this.history_size;
+    }
+
+    // A copy goes on top of the favorites; the entry stays where it is.
+    windowAddFavorite(entry) {
+        if (!this.canAddFavorite(entry))
+            return false;
+        const idx = this._favs.findIndex(e => e.key === entry.key);
+        const fav = idx >= 0 ? this._favs.splice(idx, 1)[0] : copyEntry(entry);
+        delete fav.sensitive;
+        fav.origin = 'clipboard';
+        fav.time = GLib.get_real_time();
+        this._favs.unshift(fav);
+        this._log('window: favorite added');
+        this._favoritesChanged();
+        return true;
     }
 
     // ---- sensitive data --------------------------------------------------

@@ -136,3 +136,28 @@
     border-radius: 8px;
     padding: 8px;
 }
+
+/* Favorites: a tab at the right edge, and the panel that slides out over the
+   columns. The panel is opaque: the columns are under it. */
+.wayclip-favorites-tab {
+    background-color: rgba(255, 255, 255, 0.03);
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 8px 0;
+    spacing: 4px;
+    color: #c5a07c;
+}
+.wayclip-favorites-tab:hover,
+.wayclip-favorites-tab-open { background-color: rgba(197, 160, 124, 0.16); }
+.wayclip-favorites-count { font-size: 0.8em; font-weight: bold; }
+.wayclip-favorites-match { background-color: #c5a07c; color: #222226; }
+.wayclip-favorites-flash { background-color: rgba(197, 160, 124, 0.45); color: #ffffff; }
+.wayclip-favorites {
+    background-color: #28282c;
+    border: 1px solid #3c3c44;
+    box-shadow: -4px 0 14px rgba(0, 0, 0, 0.55);
+}
+.wayclip-favorites.wayclip-column-drop {
+    background-color: #383434;
+    border: 1px solid #c5a07c;
+}

@@ -11,6 +11,13 @@
 //   applet.windowAddCodes(entry, colKey)          QR/bar codes of an image
 //   applet.windowTransfer(entry, fromKey, toKey) drag to the other column
 //   applet.windowDelete(entry, colKey)
+//   applet.windowRestore(removed)                 Ctrl+Z
+//   applet.canAddFavorite(entry), applet.windowAddFavorite(entry)
+//
+// Favorites are a last column drawn as a panel over the others. Collapsed
+// it is a narrow tab at the right edge; it slides out while the pointer is
+// on it, while an entry is dragged over it, and while the keyboard position
+// is in it.
 //
 // A deleted row fades out and the rows below slide up, without a redraw of
 // the lists. K starts a search: the rows are filtered while typing and the
@@ -51,6 +58,11 @@ const SCROLL_STEP = 40;
 // Removing a row: fade out, then close the gap.
 const FADE_MS = 120;
 const COLLAPSE_MS = 160;
+// The favorites tab, and how fast the panel slides out and how long it
+// waits before it slides back.
+const FAV_TAB_WIDTH = 28;
+const FAV_SLIDE_MS = 160;
+const FAV_CLOSE_MS = 300;
 // The viewer marks at most this many matches (each one is a Pango span).
 const VIEW_MARKS = 1000;
 const MARK_OPEN = '<span background="#c5a07c" foreground="#222226">';
@@ -502,9 +514,11 @@ class Row {
         this.actor.connect('clicked', () => this._win.activateRow(this));
         this.actor.connect('key-focus-in', () => this._win.rowFocused(this));
 
-        if (!win.merged && entry.kind !== 'expired') {
+        // In merge mode only to or from the favorites.
+        if (entry.kind !== 'expired' && (!win.merged || win.hasFavorites)) {
             this._draggable = DND.makeDraggable(this.actor, { restoreOnSuccess: false });
-            this._draggable.connect('drag-end', () => this._win.clearDropHighlight());
+            this._draggable.connect('drag-begin', () => this._win.dragBegan(this));
+            this._draggable.connect('drag-end', () => this._win.dragEnded());
         }
     }
 
@@ -655,14 +669,22 @@ class ColumnDropTarget {
     }
 
     _accepts(source) {
-        return source && source.isWayclipRow && source.colKey !== this.key;
+        if (!source || !source.isWayclipRow || source.colKey === this.key)
+            return false;
+        if (this.key === 'favorites')
+            return this._win.canAddFavorite(source.entry);
+        // A favorite can go into any column; the merged column takes
+        // nothing else.
+        return source.colKey === 'favorites' || !this._win.merged;
     }
 
     handleDragOver(source) {
         if (!this._accepts(source))
             return DND.DragMotionResult.NO_DROP;
         this._win.setDropHighlight(this.actor);
-        return this._win.dragMoves ? DND.DragMotionResult.MOVE_DROP : DND.DragMotionResult.COPY_DROP;
+        // Favorites are always copied, in both directions.
+        const copy = !this._win.dragMoves || this.key === 'favorites' || source.colKey === 'favorites';
+        return copy ? DND.DragMotionResult.COPY_DROP : DND.DragMotionResult.MOVE_DROP;
     }
 
     handleDragOut() {
@@ -674,6 +696,30 @@ class ColumnDropTarget {
         if (!this._accepts(source))
             return false;
         this._win.transfer(source, this.key);
+        return true;
+    }
+}
+
+// The collapsed favorites tab takes a drop too (the panel may still be
+// sliding out).
+class FavoritesTabDropTarget {
+    constructor(win) {
+        this._win = win;
+    }
+
+    _accepts(source) {
+        return source && source.isWayclipRow && source.colKey !== 'favorites' &&
+            this._win.canAddFavorite(source.entry);
+    }
+
+    handleDragOver(source) {
+        return this._accepts(source) ? DND.DragMotionResult.COPY_DROP : DND.DragMotionResult.NO_DROP;
+    }
+
+    acceptDrop(source) {
+        if (!this._accepts(source))
+            return false;
+        this._win.transfer(source, 'favorites');
         return true;
     }
 }
@@ -693,6 +739,11 @@ var ClipWindow = class ClipWindow {
         this._lastQuery = '';
         this.merged = false;
         this.dragMoves = false;
+        this.hasFavorites = false;
+        this._favTab = null;
+        this._favPanel = null;
+        this._favTimer = 0;
+        this._dragMonitor = null;
     }
 
     get isOpen() {
@@ -756,6 +807,17 @@ var ClipWindow = class ClipWindow {
         this._searching = false;
         this._top = null;
         this._columnsBox = null;
+        // The favorites panel: out or not, and why it should be. These
+        // stay while the lists are redrawn.
+        this._favOpen = false;
+        this._favHover = false;     // the pointer is on the tab or the panel
+        this._favDrag = false;      // an entry is dragged over it
+        this._favKeys = false;      // the keyboard position went into it
+        this._favAway = false;      // a favorite is being dragged out
+        this._favFlash = false;
+        // The pointer, also while a drag holds the events.
+        this._dragMonitor = { dragMotion: e => this._onDragMotion(e) };
+        DND.addDragMonitor(this._dragMonitor);
         this._buildSearchBar();
         this._build();
     }
@@ -771,6 +833,14 @@ var ClipWindow = class ClipWindow {
             GLib.source_remove(this._clockTimer);
             this._clockTimer = 0;
         }
+        if (this._favTimer) {
+            GLib.source_remove(this._favTimer);
+            this._favTimer = 0;
+        }
+        if (this._dragMonitor) {
+            DND.removeDragMonitor(this._dragMonitor);
+            this._dragMonitor = null;
+        }
         if (this._searching)
             this._lastQuery = this._entry.text || this._keptQuery || '';
         this._keptQuery = null;
@@ -781,6 +851,8 @@ var ClipWindow = class ClipWindow {
         this._viewer = null;
         this._selected = null;
         this._columns = [];
+        this._favTab = null;
+        this._favPanel = null;
         Main.popModal(backdrop);
         backdrop.destroy();
     }
@@ -833,16 +905,22 @@ var ClipWindow = class ClipWindow {
         const model = this._applet.getWindowModel();
         this.merged = model.merged;
         this.dragMoves = model.dragMoves;
+        this.hasFavorites = model.columns.some(c => c.favorites);
         this._model = model;
         this._selected = null;
         this._forcedHover = null;
         // Where each list was scrolled to, unless the change wants the top.
         const scrolled = new Map();
         if (!this._scrollToTop) {
-            for (const c of this._columns || [])
-                scrolled.set(c.key, c.scroll.get_vscroll_bar().get_adjustment().value);
+            for (const c of this._columns || []) {
+                if (!(c.key === 'favorites' && this._scrollFavTop))
+                    scrolled.set(c.key, c.scroll.get_vscroll_bar().get_adjustment().value);
+            }
         }
         this._scrollToTop = false;
+        this._scrollFavTop = false;
+        if (!this.hasFavorites)
+            this._favOpen = this._favHover = this._favDrag = this._favKeys = false;
         if (this._top)
             this._top.destroy();
         if (this._columnsBox)
@@ -881,13 +959,30 @@ var ClipWindow = class ClipWindow {
         this._top = top;
         this._dialog.insert_child_at_index(top, 0);
 
+        // The lists, and over them on the right the favorites panel. The
+        // collapsed tab has a strip of its own, so that it covers nothing.
+        // The area clips the panel when it slides out of sight.
+        const area = new St.Widget({ layout_manager: new Clutter.BinLayout(),
+                                     x_expand: true, y_expand: true, clip_to_allocation: true });
+        const strip = new St.BoxLayout({ style_class: 'wayclip-columns', x_expand: true, y_expand: true });
+        area.add_child(strip);
         const columnsBox = new St.BoxLayout({ style_class: 'wayclip-columns', x_expand: true, y_expand: true });
         columnsBox.layout_manager.homogeneous = true;    // equal column widths
-        this._columnsBox = columnsBox;
-        this._dialog.add_child(columnsBox);
+        strip.add_child(columnsBox);
+        this._columnsBox = area;
+        this._dialog.add_child(area);
+        this._favTab = null;
+        this._favPanel = null;
+        this._favCount = null;
 
-        for (const col of model.columns)
-            columnsBox.add_child(this._buildColumn(col));
+        for (const col of model.columns) {
+            if (col.favorites) {
+                strip.add_child(this._buildFavoritesTab());
+                area.add_child(this._placeFavorites(this._buildColumn(col)));
+            } else {
+                columnsBox.add_child(this._buildColumn(col));
+            }
+        }
         for (const column of this._columns) {
             if (scrolled.get(column.key) > 0)
                 this._keepScroll(column, scrolled.get(column.key));
@@ -936,6 +1031,8 @@ var ClipWindow = class ClipWindow {
             hints = [_('Click: set and close')];
             if (!model.merged)
                 hints.push(model.dragMoves ? _('Drag: move to the other clipboard') : _('Drag: copy to the other clipboard'));
+            if (this.hasFavorites)
+                hints.push(_('F: add to favorites'));
             if (model.columns[0].qrEnabled)
                 hints.push(_('Q: add codes from the image'));
             hints.push(_('V: show in full'), _('K: search'), _('Del: delete'),
@@ -950,7 +1047,7 @@ var ClipWindow = class ClipWindow {
     _buildColumn(col) {
         const actor = new St.BoxLayout({ style_class: 'wayclip-column', vertical: true,
                                          x_expand: true, y_expand: true, reactive: true });
-        if (!this.merged)
+        if (!this.merged || this.hasFavorites)
             actor._delegate = new ColumnDropTarget(this, col.key, actor);
 
         const head = new St.BoxLayout({ style_class: 'wayclip-column-head' });
@@ -977,7 +1074,13 @@ var ClipWindow = class ClipWindow {
             list.add_child(row.actor);
             rows.push(row);
         }
-        const empty = label(col.tracked ? _('Nothing yet') : _('Empty'), 'wayclip-empty');
+        const empty = label(col.favorites ? _('Drag entries here, or press F on one')
+            : col.tracked ? _('Nothing yet') : _('Empty'), 'wayclip-empty');
+        if (col.favorites) {
+            // A hint rather than a short note: it may take two lines.
+            empty.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
+            empty.clutter_text.line_wrap = true;
+        }
         const noMatch = label(_('No matches'), 'wayclip-empty');
         list.add_child(empty);
         list.add_child(noMatch);
@@ -992,6 +1095,193 @@ var ClipWindow = class ClipWindow {
         const left = column.rows.filter(r => !r.removing);
         column.empty.visible = left.length === 0;
         column.noMatch.visible = left.length > 0 && !left.some(r => r.matches);
+        if (column.key === 'favorites')
+            this._updateFavoritesTab(column);
+    }
+
+    // ---- favorites panel ---------------------------------------------------
+
+    _buildFavoritesTab() {
+        const tab = new St.BoxLayout({ style_class: 'wayclip-favorites-tab', vertical: true,
+                                       reactive: true, width: FAV_TAB_WIDTH, y_expand: true });
+        const star = icon('wayclip-star-symbolic', 16);
+        star.x_align = Clutter.ActorAlign.CENTER;
+        tab.add_child(star);
+        this._favCount = label('', 'wayclip-favorites-count');
+        this._favCount.x_align = Clutter.ActorAlign.CENTER;
+        tab.add_child(this._favCount);
+        tab._delegate = new FavoritesTabDropTarget(this);
+        toggleClass(tab, 'wayclip-favorites-tab-open', this._favOpen);
+        // Added with F: the tab lights up for a moment.
+        if (this._favFlash) {
+            this._favFlash = false;
+            tab.add_style_class_name('wayclip-favorites-flash');
+            let id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 700, () => {
+                id = 0;
+                tab.remove_style_class_name('wayclip-favorites-flash');
+                return GLib.SOURCE_REMOVE;
+            });
+            tab.connect('destroy', () => {
+                if (id)
+                    GLib.source_remove(id);
+            });
+        }
+        this._favTab = tab;
+        return tab;
+    }
+
+    // As wide as the right column and the tab together, at the right edge.
+    // Out of sight it is moved past the edge of the clipping area, where
+    // nothing can pick it, but it stays mapped (it may hold the key focus).
+    _placeFavorites(actor) {
+        const node = this._dialog.get_theme_node();
+        const inner = this._dialog.width - node.get_horizontal_padding() -
+            node.get_border_width(St.Side.LEFT) - node.get_border_width(St.Side.RIGHT);
+        const width = Math.round((inner + FAV_TAB_WIDTH) / 2);
+        actor.add_style_class_name('wayclip-favorites');
+        // BinLayout takes the child's own alignment only when it expands.
+        actor.x_align = Clutter.ActorAlign.END;
+        actor.y_align = Clutter.ActorAlign.FILL;
+        actor.width = width;
+        actor.translation_x = this._favOpen ? 0 : width;
+        this._favPanel = actor;
+        return actor;
+    }
+
+    // The count on the tab: all favorites, or the matches while searching
+    // (then the tab is marked like a match).
+    _updateFavoritesTab(column) {
+        if (!this._favCount)
+            return;
+        const n = column.rows.filter(r => r.shown).length;
+        this._favCount.text = n > 0 ? `${n}` : '';
+        if (this._favTab)
+            toggleClass(this._favTab, 'wayclip-favorites-match', !!this._query && n > 0);
+    }
+
+    _isFavorites(c) {
+        const column = this._columns[c];
+        return !!column && column.key === 'favorites';
+    }
+
+    _wantFavorites() {
+        return this.hasFavorites && !this._favAway && (this._favHover || this._favDrag || this._favKeys);
+    }
+
+    // Slide the panel out at once, or back after a short wait (the pointer
+    // may only cross the edge). A favorite dragged out hides it at once, so
+    // that the columns under it can take the drop.
+    _syncFavorites() {
+        if (!this._favPanel)
+            return;
+        if (this._wantFavorites() || this._favAway) {
+            if (this._favTimer) {
+                GLib.source_remove(this._favTimer);
+                this._favTimer = 0;
+            }
+            this._setFavoritesOpen(!this._favAway);
+        } else if (this._favOpen && !this._favTimer) {
+            this._favTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, FAV_CLOSE_MS, () => {
+                this._favTimer = 0;
+                if (this.isOpen && !this._wantFavorites())
+                    this._setFavoritesOpen(false);
+                return GLib.SOURCE_REMOVE;
+            });
+        }
+    }
+
+    _setFavoritesOpen(open) {
+        if (this._favOpen === open)
+            return;
+        this._favOpen = open;
+        const panel = this._favPanel;
+        if (!panel)
+            return;
+        toggleClass(this._favTab, 'wayclip-favorites-tab-open', open);
+        panel.ease({
+            translation_x: open ? 0 : panel.width,
+            duration: FAV_SLIDE_MS,
+            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+        });
+    }
+
+    // Is the point on the tab, or on the panel while it is out?
+    _inFavorites(x, y) {
+        const inside = actor => {
+            if (!actor || !actor.mapped)
+                return false;
+            const [ax, ay] = actor.get_transformed_position();
+            const [w, h] = actor.get_transformed_size();
+            return x >= ax && x < ax + w && y >= ay && y < ay + h;
+        };
+        return inside(this._favTab) || (this._favOpen && inside(this._favPanel));
+    }
+
+    _setFavoritesHover(hover) {
+        if (hover === this._favHover)
+            return;
+        this._favHover = hover;
+        // Leaving it with the pointer also ends what the keyboard opened.
+        if (!hover)
+            this._favKeys = false;
+        this._syncFavorites();
+    }
+
+    // The keyboard position moved: the panel is out while it is there.
+    _favoritesFollowKeys() {
+        this._favKeys = this._isFavorites(this._focus.col);
+        this._syncFavorites();
+    }
+
+    // Drag monitor: a drag holds the pointer events, so the window does not
+    // see the motion. Only what can be added opens the panel.
+    _onDragMotion(event) {
+        if (this.isOpen && this._favTab) {
+            const source = event.source;
+            const ok = !!source && source.isWayclipRow && source.colKey !== 'favorites' &&
+                this.canAddFavorite(source.entry);
+            const over = ok && this._inFavorites(event.x, event.y);
+            if (over !== this._favDrag) {
+                this._favDrag = over;
+                this._syncFavorites();
+            }
+        }
+        return DND.DragMotionResult.CONTINUE;
+    }
+
+    dragBegan(row) {
+        if (row.colKey !== 'favorites')
+            return;
+        this._favAway = true;
+        this._favKeys = false;
+        this._syncFavorites();
+    }
+
+    dragEnded() {
+        this.clearDropHighlight();
+        if (!this.isOpen)
+            return;
+        this._favAway = false;
+        this._favDrag = false;
+        if (this._favTab) {
+            const [x, y] = global.get_pointer();
+            this._favHover = this._inFavorites(x, y);
+        }
+        this._syncFavorites();
+    }
+
+    canAddFavorite(entry) {
+        return this.hasFavorites && this._applet.canAddFavorite(entry);
+    }
+
+    // A key acts on a favorite while the panel is in: the first press only
+    // slides it out, so that nothing happens to a row that cannot be seen.
+    _revealed(row) {
+        if (!row || row.colKey !== 'favorites' || this._favOpen)
+            return true;
+        this._favKeys = true;
+        this._syncFavorites();
+        return false;
     }
 
     // ---- actions -----------------------------------------------------------
@@ -1113,6 +1403,8 @@ var ClipWindow = class ClipWindow {
         if (index < 0)
             return;
         this._focusRow(c, index, false);
+        if (this._isFavorites(c))
+            this._favoritesFollowKeys();
 
         const actor = row.actor;
         const [, height] = actor.get_preferred_height(column.list.width);
@@ -1144,6 +1436,23 @@ var ClipWindow = class ClipWindow {
     }
 
     transfer(row, toKey) {
+        if (toKey === 'favorites') {
+            // A copy; the keyboard position stays where it is.
+            this._scrollFavTop = true;
+            this._applet.windowAddFavorite(row.entry);
+            return;
+        }
+        if (row.colKey === 'favorites') {
+            // Into the selection of that column only, like a click. Closed
+            // in an idle: this runs in the drop handler, and the drag still
+            // holds its own modal grab.
+            this._applet.windowActivate(row.entry, toKey);
+            GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+                this.close();
+                return GLib.SOURCE_REMOVE;
+            });
+            return;
+        }
         // The focus follows the item into the target column.
         const idx = this._columns.findIndex(c => c.key === toKey);
         if (idx >= 0)
@@ -1304,6 +1613,7 @@ var ClipWindow = class ClipWindow {
                 c = other;
         }
         this._focusRow(c, 0, false);
+        this._favoritesFollowKeys();
     }
 
     // ---- viewer ------------------------------------------------------------
@@ -1686,9 +1996,9 @@ var ClipWindow = class ClipWindow {
         this._forcedHover = row;
     }
 
-    // Del: the row under the mouse, unless the keyboard moved since the
+    // Del and F: the row under the mouse, unless the keyboard moved since the
     // mouse did; otherwise the keyboard position (the first row at first).
-    _deleteTarget() {
+    _targetRow() {
         if (!this._keyboardMoved) {
             const row = this._rowAtPointer();
             if (row)
@@ -1714,9 +2024,10 @@ var ClipWindow = class ClipWindow {
             this._focusRow(col, row + 8);
             return true;
         case Clutter.KEY_Tab:
+            this._focusRow((col + 1) % ncols, row);
+            return true;
         case Clutter.KEY_ISO_Left_Tab:
-            if (ncols > 1)
-                this._focusRow((col + 1) % ncols, row);
+            this._focusRow((col + ncols - 1) % ncols, row);
             return true;
         }
         if (this._searching)
@@ -1729,9 +2040,10 @@ var ClipWindow = class ClipWindow {
             this._focusRow(col, Number.MAX_SAFE_INTEGER);
             return true;
         case Clutter.KEY_Left:
+            this._focusRow((col + ncols - 1) % ncols, row);
+            return true;
         case Clutter.KEY_Right:
-            if (ncols > 1)
-                this._focusRow((col + 1) % ncols, row);
+            this._focusRow((col + 1) % ncols, row);
             return true;
         }
         return false;
@@ -1740,6 +2052,10 @@ var ClipWindow = class ClipWindow {
     _onCapturedEvent(actor, event) {
         const type = event.type();
         if (type === Clutter.EventType.MOTION) {
+            if (this._favTab) {
+                const [x, y] = event.get_coords();
+                this._setFavoritesHover(this._inFavorites(x, y));
+            }
             this._keyboardMoved = false;
             if (this._forcedHover) {
                 this._forcedHover.actor.sync_hover();
@@ -1760,6 +2076,7 @@ var ClipWindow = class ClipWindow {
         }
         if (this._moveKey(sym)) {
             this._keyboardMoved = true;
+            this._favoritesFollowKeys();
             return Clutter.EVENT_STOP;
         }
 
@@ -1772,13 +2089,13 @@ var ClipWindow = class ClipWindow {
             case Clutter.KEY_Return:
             case Clutter.KEY_KP_Enter: {
                 const r = this._currentRow();
-                if (r)
+                if (r && this._revealed(r))
                     this.activateRow(r);
                 return Clutter.EVENT_STOP;
             }
             case Clutter.KEY_F3: {
                 const r = this._currentRow();
-                if (r)
+                if (r && this._revealed(r))
                     this.showViewer(r);
                 return Clutter.EVENT_STOP;
             }
@@ -1792,8 +2109,8 @@ var ClipWindow = class ClipWindow {
                 const pos = ct.get_cursor_position();
                 if (ct.get_selection() || (pos >= 0 && pos < codePoints(ct.text)))
                     return Clutter.EVENT_PROPAGATE;
-                const r = this._deleteTarget();
-                if (r)
+                const r = this._targetRow();
+                if (r && this._revealed(r))
                     this.deleteRow(r);
                 return Clutter.EVENT_STOP;
             }
@@ -1809,7 +2126,7 @@ var ClipWindow = class ClipWindow {
         case Clutter.KEY_KP_Enter:
         case Clutter.KEY_space: {
             const r = this._currentRow();
-            if (r)
+            if (r && this._revealed(r))
                 this.activateRow(r);
             return Clutter.EVENT_STOP;
         }
@@ -1833,16 +2150,26 @@ var ClipWindow = class ClipWindow {
         case Clutter.KEY_V:
         case Clutter.KEY_F3: {
             const r = this._currentRow();
-            if (r)
+            if (r && this._revealed(r))
                 this.showViewer(r);
             return Clutter.EVENT_STOP;
         }
         case Clutter.KEY_Delete:
         case Clutter.KEY_KP_Delete:
         case Clutter.KEY_BackSpace: {
-            const r = this._deleteTarget();
-            if (r)
+            const r = this._targetRow();
+            if (r && this._revealed(r))
                 this.deleteRow(r);
+            return Clutter.EVENT_STOP;
+        }
+        case Clutter.KEY_f:
+        case Clutter.KEY_F: {
+            const r = this._targetRow();
+            if (r && r.colKey !== 'favorites' && this.canAddFavorite(r.entry)) {
+                this._favFlash = true;
+                this._scrollFavTop = true;
+                this._applet.windowAddFavorite(r.entry);
+            }
             return Clutter.EVENT_STOP;
         }
         }
