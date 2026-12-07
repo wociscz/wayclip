@@ -74,8 +74,8 @@ native Wayland and XWayland applications alike.
 - **Privacy mode.** For screen sharing and streaming, the window can open with
   all contents blurred. X shows them.
 - **Favorites.** Keep entries you use often in a panel at the right edge of the
-  window. Drag an entry onto it, or press F. A click sets a favorite in both
-  clipboards. Favorites are saved to disk even when the history is not, and
+  window. Drag an entry onto it, or press F. A click puts a favorite on top of
+  both clipboards. Favorites are saved to disk even when the history is not, and
   *Clear history* keeps them.
 - **English and Czech.**
 
@@ -103,7 +103,7 @@ Open the window with **Ctrl+Alt+H** or from the panel icon → *Show clipboards*
 | Copy/move an entry to the other clipboard | drag it to the other column | – |
 | Add an entry to the favorites | drag it onto the star at the right edge | F |
 | Open the favorites | point at the star | Tab, ← → |
-| Set a favorite in both clipboards (and close) | click | Enter / Space |
+| Put a favorite on top of both clipboards (and close) | click | Enter / Space |
 | Copy a favorite into one clipboard | drag it onto that column | – |
 | Change the order of entries | drag them within the column | – |
 | Show the whole text or a larger image | eye button | V |
