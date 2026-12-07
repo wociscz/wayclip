@@ -120,6 +120,15 @@ are covered as well.
   next motion, then `sync_hover()`).
   With animations off the eases end at once, so the row is destroyed in an
   idle, never inside the click handler of its own ✕ button.
+- **Copied files.** A file manager offers `x-special/gnome-copied-files`
+  ("copy" or "cut", then one URI per line) besides the paths as text. It is
+  read before text and stored as `{ kind: 'files', uris }` (key `f:` + URIs,
+  `text` = the paths for search and the viewer). Wayclip offers it back as
+  that type only, with "copy" (a cut must not move the files twice): a
+  `Meta.SelectionSourceMemory` holds one type, and a `Meta.SelectionSource`
+  subclass in JS is not possible because GJS cannot implement the
+  `read_async` vfunc (it takes a callback). So the entry pastes in file
+  managers, not as text. Files are not copied into PRIMARY in merge mode.
 - **Sensitive data.** A text entry that matches an enabled pattern
   (`sensitive-patterns`, a Cinnamon `list` setting, compiled with the `m`
   flag, an invalid one is logged and skipped) gets

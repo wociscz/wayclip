@@ -66,6 +66,8 @@ native Wayland and XWayland applications alike.
   nothing runs while nothing happens.
 - **Keyboard friendly.** Open it with **Ctrl+Alt+H** (configurable) and use it
   without a mouse.
+- **Copied files.** Files copied in a file manager stay in the history as a
+  list. Choose the entry later and paste the files again in Nemo.
 - **Deletes tokens and keys by itself.** Text that looks like an API token or
   a private key is never saved and disappears after a minute, from the history
   and from the clipboard. The patterns can be edited in the settings.
@@ -160,6 +162,7 @@ in `~/.local`.
 | Track the mouse selection | on |
 | Merge clipboards | off |
 | Store images | on |
+| Store copied files (the list, not their content) | on |
 | Detect QR/bar codes (shown when `zbarimg` is installed) | on |
 | Do not store content from password managers | on |
 | Delete sensitive data automatically, after | on, 60 seconds |

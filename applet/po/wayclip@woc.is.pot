@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: wayclip@woc.is\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-07 11:10+0100\n"
+"POT-Creation-Date: 2026-12-07 11:50+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,185 +17,189 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: applet.js:626
+#: applet.js:686
 msgid "Merged clipboards"
 msgstr ""
 
-#: applet.js:627
+#: applet.js:687
 msgid "Ctrl+V and middle click paste the same"
 msgstr ""
 
-#: applet.js:641
+#: applet.js:701
 msgid "Clipboard"
 msgstr ""
 
-#: applet.js:652
+#: applet.js:712
 msgid "Mouse selection"
 msgstr ""
 
-#: applet.js:653
+#: applet.js:713
 msgid "select → middle click"
 msgstr ""
 
-#: applet.js:938
+#: applet.js:1012
 msgid "Show clipboards"
 msgstr ""
 
-#: applet.js:943
+#: applet.js:1017
 #, javascript-format
 msgid "Show clipboards (%s)"
 msgstr ""
 
-#: applet.js:949
+#: applet.js:1023
 msgid "Track Ctrl+C"
 msgstr ""
 
-#: applet.js:950
+#: applet.js:1024
 msgid "Track mouse selection"
 msgstr ""
 
-#: applet.js:951
+#: applet.js:1025
 msgid "Merge clipboards"
 msgstr ""
 
-#: applet.js:954
+#: applet.js:1028
 msgid "Clear history"
 msgstr ""
 
-#: applet.js:957
+#: applet.js:1031
 msgid "Settings…"
 msgstr ""
 
-#: applet.js:979
+#: applet.js:1053
 msgid "Wayclip – clipboard history"
 msgstr ""
 
-#: applet.js:979
+#: applet.js:1053
 msgid "Wayclip – tracking off"
 msgstr ""
 
-#: clipwindow.js:428
+#: clipwindow.js:434
 #, javascript-format
 msgid "Deleted: %s"
 msgstr ""
 
-#: clipwindow.js:433 clipwindow.js:1463
+#: clipwindow.js:439 clipwindow.js:1485
 #, javascript-format
 msgid "Image %d×%d"
 msgstr ""
 
-#: clipwindow.js:433 clipwindow.js:1472
+#: clipwindow.js:439 clipwindow.js:1494
 msgid "Image"
 msgstr ""
 
-#: clipwindow.js:804
+#: clipwindow.js:820
 msgid "Type to search"
 msgstr ""
 
-#: clipwindow.js:908 clipwindow.js:1219
+#: clipwindow.js:930 clipwindow.js:1241
 msgid "Enter: set and close"
 msgstr ""
 
-#: clipwindow.js:908
+#: clipwindow.js:930
 msgid "F3: show in full"
 msgstr ""
 
-#: clipwindow.js:908 clipwindow.js:919
+#: clipwindow.js:930 clipwindow.js:941
 msgid "Del: delete"
 msgstr ""
 
-#: clipwindow.js:909
+#: clipwindow.js:931
 msgid "F2: show contents"
 msgstr ""
 
-#: clipwindow.js:909
+#: clipwindow.js:931
 msgid "F2: hide contents"
 msgstr ""
 
-#: clipwindow.js:911 clipwindow.js:922
+#: clipwindow.js:933 clipwindow.js:944
 msgid "Ctrl+Z: undo"
 msgstr ""
 
-#: clipwindow.js:912
+#: clipwindow.js:934
 msgid "Esc: show all"
 msgstr ""
 
-#: clipwindow.js:914
+#: clipwindow.js:936
 msgid "Click: set and close"
 msgstr ""
 
-#: clipwindow.js:916
+#: clipwindow.js:938
 msgid "Drag: move to the other clipboard"
 msgstr ""
 
-#: clipwindow.js:916
+#: clipwindow.js:938
 msgid "Drag: copy to the other clipboard"
 msgstr ""
 
-#: clipwindow.js:918
+#: clipwindow.js:940
 msgid "Q: add codes from the image"
 msgstr ""
 
-#: clipwindow.js:919
+#: clipwindow.js:941
 msgid "V: show in full"
 msgstr ""
 
-#: clipwindow.js:919
+#: clipwindow.js:941
 msgid "K: search"
 msgstr ""
 
-#: clipwindow.js:920 clipwindow.js:1220
+#: clipwindow.js:942 clipwindow.js:1242
 msgid "X: show contents"
 msgstr ""
 
-#: clipwindow.js:920 clipwindow.js:1220
+#: clipwindow.js:942 clipwindow.js:1242
 msgid "X: hide contents"
 msgstr ""
 
-#: clipwindow.js:923
+#: clipwindow.js:945
 msgid "Esc: close"
 msgstr ""
 
-#: clipwindow.js:938
+#: clipwindow.js:960
 #, javascript-format
 msgid "%s · tracking off"
 msgstr ""
 
-#: clipwindow.js:958
+#: clipwindow.js:980
 msgid "Nothing yet"
 msgstr ""
 
-#: clipwindow.js:958
+#: clipwindow.js:980
 msgid "Empty"
 msgstr ""
 
-#: clipwindow.js:959
+#: clipwindow.js:981
 msgid "No matches"
 msgstr ""
 
-#: clipwindow.js:1220
+#: clipwindow.js:1242
 msgid "Esc: back"
 msgstr ""
 
-#: clipwindow.js:1317
+#: clipwindow.js:1339
+msgid "Copied files"
+msgstr ""
+
+#: clipwindow.js:1339
 msgid "Whole text"
 msgstr ""
 
-#: clipwindow.js:1327
+#: clipwindow.js:1349
 msgid "Set and close"
 msgstr ""
 
-#: clipwindow.js:1360
+#: clipwindow.js:1382
 #, javascript-format
 msgid "Showing characters %s to %s of %s."
 msgstr ""
 
-#: clipwindow.js:1364
+#: clipwindow.js:1386
 #, javascript-format
 msgid "Showing the first %s of %s characters."
 msgstr ""
 
-#: clipwindow.js:1468
+#: clipwindow.js:1490
 msgid "Scaled down to fit the screen."
 msgstr ""
 
@@ -253,6 +257,16 @@ msgstr ""
 
 #. settings-schema.json:capture-images->description
 msgid "Store images (image/png)"
+msgstr ""
+
+#. settings-schema.json:capture-files->description
+msgid "Store copied files (the list, not their content)"
+msgstr ""
+
+#. settings-schema.json:capture-files->tooltip
+msgid ""
+"Files copied in a file manager. Choosing such an entry later lets you paste "
+"the files again in the file manager. It pastes no text."
 msgstr ""
 
 #. settings-schema.json:decode-qr->description

@@ -26,6 +26,12 @@
         "default": true,
         "description": "Store images (image/png)"
     },
+    "capture-files": {
+        "type": "switch",
+        "default": true,
+        "description": "Store copied files (the list, not their content)",
+        "tooltip": "Files copied in a file manager. Choosing such an entry later lets you paste the files again in the file manager. It pastes no text."
+    },
     "zbar-available": {
         "type": "generic",
         "default": false

@@ -59,6 +59,7 @@
 .wayclip-row-box { spacing: 6px; }
 .wayclip-current-mark { color: #c5a07c; }
 .wayclip-other-mark { color: #c5a07c; }
+.wayclip-files-mark { spacing: 2px; color: #c5a07c; }
 .wayclip-clock { color: #c5a07c; width: 14px; height: 14px; }
 .wayclip-row-expired { color: rgba(225, 225, 225, 0.45); font-style: italic; }
 .wayclip-row-expired:hover { background-color: transparent; }

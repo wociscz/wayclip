@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: wayclip@woc.is\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-07 11:10+0100\n"
+"POT-Creation-Date: 2026-12-07 11:50+0100\n"
 "PO-Revision-Date: 2026-12-06 19:30+0100\n"
 "Last-Translator: woc.is\n"
 "Language-Team: Czech\n"
@@ -16,185 +16,189 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: applet.js:626
+#: applet.js:686
 msgid "Merged clipboards"
 msgstr "Spojené schránky"
 
-#: applet.js:627
+#: applet.js:687
 msgid "Ctrl+V and middle click paste the same"
 msgstr "Ctrl+V i prostřední tlačítko myši vloží stejný obsah"
 
-#: applet.js:641
+#: applet.js:701
 msgid "Clipboard"
 msgstr "Schránka"
 
-#: applet.js:652
+#: applet.js:712
 msgid "Mouse selection"
 msgstr "Výběr myší"
 
-#: applet.js:653
+#: applet.js:713
 msgid "select → middle click"
 msgstr "označit text → vložit prostředním tlačítkem myši"
 
-#: applet.js:938
+#: applet.js:1012
 msgid "Show clipboards"
 msgstr "Zobrazit schránky"
 
-#: applet.js:943
+#: applet.js:1017
 #, javascript-format
 msgid "Show clipboards (%s)"
 msgstr "Zobrazit schránky (%s)"
 
-#: applet.js:949
+#: applet.js:1023
 msgid "Track Ctrl+C"
 msgstr "Sledovat schránku (Ctrl+C)"
 
-#: applet.js:950
+#: applet.js:1024
 msgid "Track mouse selection"
 msgstr "Sledovat výběr myší"
 
-#: applet.js:951
+#: applet.js:1025
 msgid "Merge clipboards"
 msgstr "Spojit schránky"
 
-#: applet.js:954
+#: applet.js:1028
 msgid "Clear history"
 msgstr "Vymazat historii"
 
-#: applet.js:957
+#: applet.js:1031
 msgid "Settings…"
 msgstr "Nastavení…"
 
-#: applet.js:979
+#: applet.js:1053
 msgid "Wayclip – clipboard history"
 msgstr "Wayclip – historie schránky"
 
-#: applet.js:979
+#: applet.js:1053
 msgid "Wayclip – tracking off"
 msgstr "Wayclip – sledování vypnuto"
 
-#: clipwindow.js:428
+#: clipwindow.js:434
 #, javascript-format
 msgid "Deleted: %s"
 msgstr "Smazáno: %s"
 
-#: clipwindow.js:433 clipwindow.js:1463
+#: clipwindow.js:439 clipwindow.js:1485
 #, javascript-format
 msgid "Image %d×%d"
 msgstr "Obrázek %d×%d"
 
-#: clipwindow.js:433 clipwindow.js:1472
+#: clipwindow.js:439 clipwindow.js:1494
 msgid "Image"
 msgstr "Obrázek"
 
-#: clipwindow.js:804
+#: clipwindow.js:820
 msgid "Type to search"
 msgstr "Zadejte hledaný text"
 
-#: clipwindow.js:908 clipwindow.js:1219
+#: clipwindow.js:930 clipwindow.js:1241
 msgid "Enter: set and close"
 msgstr "Enter: nastavit obsah schránky a zavřít"
 
-#: clipwindow.js:908
+#: clipwindow.js:930
 msgid "F3: show in full"
 msgstr "F3: zobrazit celé"
 
-#: clipwindow.js:908 clipwindow.js:919
+#: clipwindow.js:930 clipwindow.js:941
 msgid "Del: delete"
 msgstr "Del: smazat"
 
-#: clipwindow.js:909
+#: clipwindow.js:931
 msgid "F2: show contents"
 msgstr "F2: zobrazit obsah"
 
-#: clipwindow.js:909
+#: clipwindow.js:931
 msgid "F2: hide contents"
 msgstr "F2: skrýt obsah"
 
-#: clipwindow.js:911 clipwindow.js:922
+#: clipwindow.js:933 clipwindow.js:944
 msgid "Ctrl+Z: undo"
 msgstr "Ctrl+Z: obnovit"
 
-#: clipwindow.js:912
+#: clipwindow.js:934
 msgid "Esc: show all"
 msgstr "Esc: zobrazit vše"
 
-#: clipwindow.js:914
+#: clipwindow.js:936
 msgid "Click: set and close"
 msgstr "Kliknutí: nastavit obsah schránky a zavřít"
 
-#: clipwindow.js:916
+#: clipwindow.js:938
 msgid "Drag: move to the other clipboard"
 msgstr "Přetažení: přesunout do druhé schránky"
 
-#: clipwindow.js:916
+#: clipwindow.js:938
 msgid "Drag: copy to the other clipboard"
 msgstr "Přetažení: zkopírovat do druhé schránky"
 
-#: clipwindow.js:918
+#: clipwindow.js:940
 msgid "Q: add codes from the image"
 msgstr "Q: přidat text z kódů v obrázku"
 
-#: clipwindow.js:919
+#: clipwindow.js:941
 msgid "V: show in full"
 msgstr "V: zobrazit celé"
 
-#: clipwindow.js:919
+#: clipwindow.js:941
 msgid "K: search"
 msgstr "K: hledat"
 
-#: clipwindow.js:920 clipwindow.js:1220
+#: clipwindow.js:942 clipwindow.js:1242
 msgid "X: show contents"
 msgstr "X: zobrazit obsah"
 
-#: clipwindow.js:920 clipwindow.js:1220
+#: clipwindow.js:942 clipwindow.js:1242
 msgid "X: hide contents"
 msgstr "X: skrýt obsah"
 
-#: clipwindow.js:923
+#: clipwindow.js:945
 msgid "Esc: close"
 msgstr "Esc: zavřít"
 
-#: clipwindow.js:938
+#: clipwindow.js:960
 #, javascript-format
 msgid "%s · tracking off"
 msgstr "%s · sledování vypnuto"
 
-#: clipwindow.js:958
+#: clipwindow.js:980
 msgid "Nothing yet"
 msgstr "Zatím nic"
 
-#: clipwindow.js:958
+#: clipwindow.js:980
 msgid "Empty"
 msgstr "Prázdná schránka"
 
-#: clipwindow.js:959
+#: clipwindow.js:981
 msgid "No matches"
 msgstr "Nic nenalezeno"
 
-#: clipwindow.js:1220
+#: clipwindow.js:1242
 msgid "Esc: back"
 msgstr "Esc: zpět"
 
-#: clipwindow.js:1317
+#: clipwindow.js:1339
+msgid "Copied files"
+msgstr "Zkopírované soubory"
+
+#: clipwindow.js:1339
 msgid "Whole text"
 msgstr "Celý text"
 
-#: clipwindow.js:1327
+#: clipwindow.js:1349
 msgid "Set and close"
 msgstr "Nastavit a zavřít"
 
-#: clipwindow.js:1360
+#: clipwindow.js:1382
 #, javascript-format
 msgid "Showing characters %s to %s of %s."
 msgstr "Zobrazeny znaky %s až %s z celkového počtu %s."
 
-#: clipwindow.js:1364
+#: clipwindow.js:1386
 #, javascript-format
 msgid "Showing the first %s of %s characters."
 msgstr "Zobrazeno prvních %s z %s znaků."
 
-#: clipwindow.js:1468
+#: clipwindow.js:1490
 msgid "Scaled down to fit the screen."
 msgstr "Zmenšeno, aby se vešlo na obrazovku."
 
@@ -263,6 +267,16 @@ msgstr ""
 msgid "Store images (image/png)"
 msgstr "Ukládat obrázky (image/png)"
 
+#. settings-schema.json:capture-files->description
+msgid "Store copied files (the list, not their content)"
+msgstr "Ukládat seznam zkopírovaných souborů (bez jejich obsahu)"
+
+#. settings-schema.json:capture-files->tooltip
+msgid ""
+"Files copied in a file manager. Choosing such an entry later lets you paste "
+"the files again in the file manager. It pastes no text."
+msgstr "Do historie se ukládá seznam souborů zkopírovaných ve správci souborů. Po výběru položky z historie můžete soubory ve správci souborů znovu vložit. Text se při tom nevkládá."
+
 #. settings-schema.json:decode-qr->description
 msgid "Detect QR/bar codes"
 msgstr "Rozpoznávat QR kódy a čárové kódy"
@@ -323,7 +337,10 @@ msgid ""
 "Entries that match one of the patterns below are never saved to disk. After "
 "the set time they disappear from the history and from the clipboard, and a "
 "note stays in their place."
-msgstr "Položky, které odpovídají některému z níže uvedených vzorů, se nikdy neukládají na disk. Po nastavené době se smažou z historie i ze schránky a na jejich místě zůstane poznámka."
+msgstr ""
+"Položky, které odpovídají některému z níže uvedených vzorů, se nikdy "
+"neukládají na disk. Po nastavené době se smažou z historie i ze schránky a "
+"na jejich místě zůstane poznámka."
 
 #. settings-schema.json:expire-seconds->description
 msgid "Delete after"
@@ -341,7 +358,9 @@ msgstr "Vzory (regulární výrazy v JavaScriptu)"
 msgid ""
 "The name is shown in place of the deleted entry. A pattern that is not valid "
 "is skipped and reported in the log."
-msgstr "Místo smazané položky se zobrazí název vzoru. Neplatný vzor se přeskočí a do protokolu se zapíše upozornění."
+msgstr ""
+"Místo smazané položky se zobrazí název vzoru. Neplatný vzor se přeskočí a do "
+"protokolu se zapíše upozornění."
 
 #. settings-schema.json:sensitive-patterns->columns
 msgid "On"

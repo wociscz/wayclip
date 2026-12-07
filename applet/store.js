@@ -47,8 +47,10 @@ var defaultDir = function () {
 
 var HistoryStore = class HistoryStore {
     // getState() returns { clipboard: [...], primary: [...] } when a save runs.
-    constructor(getState, log, logError) {
+    // filesEntry(uris) builds a files entry (applet.js).
+    constructor(getState, log, logError, filesEntry) {
         this._getState = getState;
+        this._filesEntry = filesEntry;
         this._log = log;
         this._logError = logError;
         this.dir = null;
@@ -106,6 +108,9 @@ var HistoryStore = class HistoryStore {
         const time = typeof item.time === 'number' ? item.time : 0;
         if (item.kind === 'text' && typeof item.text === 'string')
             return { kind: 'text', text: item.text, key: 't:' + item.text, origin, time };
+        if (item.kind === 'files' && Array.isArray(item.uris) && item.uris.length > 0 &&
+            item.uris.every(u => typeof u === 'string'))
+            return Object.assign(this._filesEntry(item.uris), { origin, time });
         if (item.kind === 'image' && typeof item.file === 'string' && IMAGE_RE.test(item.file)) {
             try {
                 const [, contents] = await call(this.dir.get_child(item.file), 'load_contents', null);
@@ -194,6 +199,8 @@ var HistoryStore = class HistoryStore {
                         continue;
                     if (e.kind === 'text') {
                         data[k].push({ kind: 'text', text: e.text, time: e.time });
+                    } else if (e.kind === 'files') {
+                        data[k].push({ kind: 'files', uris: e.uris, time: e.time });
                     } else {
                         const file = imageName(e);
                         wanted.add(file);

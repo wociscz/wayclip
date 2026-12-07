@@ -212,6 +212,12 @@ function codePoints(s) {
     return n;
 }
 
+// The last part of a path.
+function fileName(path) {
+    const parts = path.split('/').filter(p => p.length > 0);
+    return parts.length > 0 ? parts[parts.length - 1] : path;
+}
+
 function toggleClass(actor, name, on) {
     if (on)
         actor.add_style_class_name(name);
@@ -433,7 +439,17 @@ class Row {
             box.add_child(label(entry.width ? _('Image %d×%d').format(entry.width, entry.height) : _('Image'),
                 'wayclip-row-label', true));
         } else {
-            this._preview = previewText(entry.text);
+            if (entry.kind === 'files') {
+                // The names, the whole paths in the viewer.
+                const files = new St.BoxLayout({ style_class: 'wayclip-files-mark', y_align: Clutter.ActorAlign.CENTER });
+                files.add_child(icon('wayclip-files-symbolic', 16));
+                if (entry.uris.length > 1)
+                    files.add_child(label(`${entry.uris.length}`, 'wayclip-badge'));
+                box.add_child(files);
+                this._preview = previewText(entry.text.split('\n').map(fileName).join(', '));
+            } else {
+                this._preview = previewText(entry.text);
+            }
             this._text = label(this._preview, 'wayclip-row-label', true);
             this._blurs.push(...addBlur(this._text, TEXT_BLUR, win.contentsHidden));
             box.add_child(this._text);
@@ -462,11 +478,11 @@ class Row {
                 () => this._win.showViewer(this));
             box.add_child(this._viewButton);
             this._setViewable(!entry.width || Math.max(entry.width, entry.height) > THUMB_SIZE);
-        } else if (entry.kind === 'text') {
+        } else if (entry.kind === 'text' || entry.kind === 'files') {
             this._viewButton = this._button('wayclip-view-symbolic', 14, 'wayclip-view-button',
                 () => this._win.showViewer(this));
             box.add_child(this._viewButton);
-            this._long = this._preview !== entry.text.trim();
+            this._long = entry.kind === 'files' || this._preview !== entry.text.trim();
             this._setViewable(this._long);
             // A short line can still be cut off by the column width, and so
             // can a match in it. Check after the layout pass: changing actors
@@ -561,7 +577,7 @@ class Row {
         if (this.entry.kind === 'image') {
             this.matches = !q || (this.hasCodes && this.entry.qr.some(c => fold(c).includes(q)));
             this._qrMatch = !!q && this.matches;
-        } else if (this.entry.kind === 'text') {
+        } else if (this.entry.kind === 'text' || this.entry.kind === 'files') {
             this.matches = !q || foldedText(this.entry).includes(q);
             if (q && this.matches) {
                 if (!this._previewFold)
@@ -587,7 +603,7 @@ class Row {
     // The eye (or the code button) is marked when a match is not visible
     // in the row itself.
     _updateMarks() {
-        if (this._viewButton && this.entry.kind === 'text') {
+        if (this._viewButton && this._text) {
             const hidden = !!this._q && this.matches && (this._hiddenMatch || this._cutMatch);
             if (hidden)
                 this._setViewable(true);
@@ -618,7 +634,7 @@ class Row {
     getDragActor() {
         const box = new St.BoxLayout({ style_class: 'wayclip-drag' });
         const image = this.entry.kind === 'image';
-        const content = image ? thumbnail(this.entry) : label(previewText(this.entry.text, 50), null);
+        const content = image ? thumbnail(this.entry) : label(previewText(this._preview, 50), null);
         if (this._win.contentsHidden)
             addBlur(content, image ? IMAGE_BLUR : TEXT_BLUR, true);
         box.add_child(content);
@@ -1296,7 +1312,7 @@ var ClipWindow = class ClipWindow {
     // not of the dialog, so that a redraw of the lists keeps it.
     showViewer(row) {
         const kind = row.entry.kind;
-        if (!this.isOpen || this._viewer || (kind !== 'text' && kind !== 'image'))
+        if (!this.isOpen || this._viewer || (kind !== 'text' && kind !== 'image' && kind !== 'files'))
             return;
         const monitor = Main.layoutManager.currentMonitor;
 
@@ -1320,7 +1336,7 @@ var ClipWindow = class ClipWindow {
         const header = new St.BoxLayout({ style_class: 'wayclip-header', vertical: true, x_expand: true });
         const titleBox = new St.BoxLayout({ style_class: 'wayclip-title-box' });
         titleBox.add_child(icon('wayclip-view-symbolic', 18, 'wayclip-title-icon'));
-        const titleLabel = label(_('Whole text'), 'wayclip-title');
+        const titleLabel = label(kind === 'files' ? _('Copied files') : _('Whole text'), 'wayclip-title');
         titleBox.add_child(titleLabel);
         header.add_child(titleBox);
         const hints = label(this._viewerHints(), 'wayclip-hint');

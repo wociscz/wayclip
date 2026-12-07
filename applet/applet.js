@@ -39,6 +39,10 @@ const PRIMARY = Meta.SelectionType.SELECTION_PRIMARY;
 const TEXT_MIMES = ['text/plain;charset=utf-8', 'UTF8_STRING', 'text/plain', 'STRING', 'TEXT'];
 const TEXT_OUT_MIME = 'text/plain;charset=utf-8';
 const IMAGE_MIME = 'image/png';
+// Files copied in a file manager (Nemo, Nautilus, Caja, Thunar): "copy" or
+// "cut", then one URI per line. Muffin can offer one type per source, and
+// this is the one file managers paste from.
+const FILES_MIME = 'x-special/gnome-copied-files';
 // Offered by KeePassXC and other password managers for secrets.
 const SENSITIVE_MIMES = ['x-kde-passwordManagerHint'];
 
@@ -92,8 +96,30 @@ function parseZbarXml(xml) {
 // A history entry shares its payload (bytes are immutable) with its copies.
 // A sensitive entry and its copies share one deadline.
 function copyEntry(entry) {
-    const { kind, text, mime, bytes, width, height, qr, key, sensitive } = entry;
-    return { kind, text, mime, bytes, width, height, qr, key, sensitive };
+    const { kind, text, mime, bytes, width, height, qr, key, sensitive, uris } = entry;
+    return { kind, text, mime, bytes, width, height, qr, key, sensitive, uris };
+}
+
+// A files entry from its URIs. Its text (the paths, one per line) is what
+// search and the viewer use.
+var filesEntry = function (uris) {
+    const text = uris.map(u => {
+        try {
+            return Gio.File.new_for_uri(u).get_parse_name();
+        } catch (e) {
+            return u;
+        }
+    }).join('\n');
+    return { kind: 'files', uris, text, key: 'f:' + uris.join('\n') };
+};
+
+// The payload of FILES_MIME: "copy" or "cut", then URIs. A cut is offered
+// back as a copy, so that the files are never moved twice.
+function parseCopiedFiles(raw) {
+    const lines = raw.replace(/\0+$/, '').split(/\r?\n/).filter(l => l.length > 0);
+    const op = lines[0] === 'copy' || lines[0] === 'cut' ? lines.shift() : 'copy';
+    const uris = lines.filter(l => /^[a-z][a-z0-9+.-]*:/i.test(l));
+    return { op, uris };
 }
 
 class WayclipApplet extends Applet.IconApplet {
@@ -126,7 +152,7 @@ class WayclipApplet extends Applet.IconApplet {
             this.settings.bind(k, k.replace(/-/g, '_'), this._onModeChanged);
         for (const k of ['history-size', 'primary-history-size'])
             this.settings.bind(k, k.replace(/-/g, '_'), this._trimHistory);
-        for (const k of ['capture-images', 'skip-sensitive', 'restore-on-owner-loss',
+        for (const k of ['capture-images', 'capture-files', 'skip-sensitive', 'restore-on-owner-loss',
                          'max-text-kb', 'max-image-mb', 'debug-log', 'zbar-available', 'blur-contents'])
             this.settings.bind(k, k.replace(/-/g, '_'));
         this.settings.bind('decode-qr', 'decode_qr', this._onQrAvailabilityChanged);
@@ -145,7 +171,7 @@ class WayclipApplet extends Applet.IconApplet {
         // been loaded, or the first save would overwrite it.
         this._storeReady = false;
         this._store = new Store.HistoryStore(() => this._hist,
-            m => this._log(m), m => this._logError(m));
+            m => this._log(m), m => this._logError(m), filesEntry);
         if (!this.history_dir)
             this.history_dir = Store.defaultDir().get_uri();    // show the real default
         this._store.setDir(this._historyDirFile());
@@ -414,7 +440,8 @@ class WayclipApplet extends Applet.IconApplet {
 
         const textMime = TEXT_MIMES.find(m => mimes.includes(m));
         const imageOk = this.capture_images && mimes.includes(IMAGE_MIME);
-        if (!textMime && !imageOk) {
+        const filesOk = this.capture_files && mimes.includes(FILES_MIME);
+        if (!textMime && !imageOk && !filesOk) {
             this._log(`${k}: no supported type in [${mimes.join(', ')}]`);
             return;
         }
@@ -423,7 +450,20 @@ class WayclipApplet extends Applet.IconApplet {
         this._cancellables[k] = cancellable;
         let entry;
         try {
-            if (textMime) {
+            if (filesOk) {
+                // Before text: a file manager offers the paths as text too.
+                const limit = this.max_text_kb * 1024;
+                const bytes = await this._transfer(type, FILES_MIME, limit, cancellable);
+                if (bytes.get_size() > limit) {
+                    this._log(`${k}: file list over ${this.max_text_kb} KiB skipped`);
+                    return;
+                }
+                const { op, uris } = parseCopiedFiles(new TextDecoder('utf-8').decode(bytes.toArray()));
+                if (uris.length === 0)
+                    return;
+                entry = filesEntry(uris);
+                this._log(`${k}: ${uris.length} file(s), ${op}`);
+            } else if (textMime) {
                 const limit = this.max_text_kb * 1024;
                 const bytes = await this._transfer(type, textMime, limit, cancellable);
                 if (bytes.get_size() > limit) {
@@ -493,7 +533,9 @@ class WayclipApplet extends Applet.IconApplet {
         }
         this._historyChanged();
 
-        if (this.merge_selections && !initial)
+        // Files belong to the clipboard: nothing pastes them with the middle
+        // button.
+        if (this.merge_selections && !initial && entry.kind !== 'files')
             this._syncTo(type === CLIPBOARD ? PRIMARY : CLIPBOARD, entry);
     }
 
@@ -596,10 +638,18 @@ class WayclipApplet extends Applet.IconApplet {
 
     _setOwner(type, entry) {
         const k = keyOf(type);
-        const bytes = entry.kind === 'text'
-            ? new GLib.Bytes(new TextEncoder().encode(entry.text))
-            : entry.bytes;
-        const source = Meta.SelectionSourceMemory.new(entry.kind === 'text' ? TEXT_OUT_MIME : entry.mime, bytes);
+        let bytes, mime;
+        if (entry.kind === 'text') {
+            bytes = new GLib.Bytes(new TextEncoder().encode(entry.text));
+            mime = TEXT_OUT_MIME;
+        } else if (entry.kind === 'files') {
+            bytes = new GLib.Bytes(new TextEncoder().encode(['copy', ...entry.uris].join('\n')));
+            mime = FILES_MIME;
+        } else {
+            bytes = entry.bytes;
+            mime = entry.mime;
+        }
+        const source = Meta.SelectionSourceMemory.new(mime, bytes);
         // Must be set before set_owner(): owner-changed is emitted synchronously.
         this._ownSource[k] = source;
         this._selection.set_owner(type, source);
@@ -677,7 +727,9 @@ class WayclipApplet extends Applet.IconApplet {
     windowActivate(entry, colKey) {
         if (this._isExpired(entry))
             return;
-        if (colKey === 'merged') {
+        if (colKey === 'merged' && entry.kind === 'files') {
+            this._setOwner(CLIPBOARD, entry);
+        } else if (colKey === 'merged') {
             this._setOwner(CLIPBOARD, entry);
             this._setOwner(PRIMARY, entry);
         } else {

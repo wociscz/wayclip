@@ -54,14 +54,16 @@ Chování:
 
 ## D. Kopírování souborů
 
-- [ ] Ověřit, co Nemo na Waylandu nabízí při Ctrl+C a Ctrl+X
-      (`x-special/gnome-copied-files`, `text/uri-list`, text).
-- [ ] Uložit tyto typy s položkou, při výběru z historie je nabídnout
-      znovu, aby Ctrl+V v Nemu vložilo soubory.
-- [ ] Řádek: ikona souboru a „3 soubory: a.txt, b.png, …“.
-- [ ] Vyjmutí (Ctrl+X) z historie nabízet jako kopírování, aby se
-      soubory nepřesouvaly podruhé.
-- [ ] Uložení na disk (jen cesty), hledání v názvech souborů.
+- [x] Nemo nabízí `x-special/gnome-copied-files` a `text/uri-list`
+      (v binárce). Naživo přes Ctrl+C neověřeno: virtuální klávesnice
+      neposílá Ctrl. **Jan: zkusit Ctrl+C v Nemu a Ctrl+V z historie.**
+- [x] Uložit seznam s položkou, při výběru z historie nabídnout znovu
+      (`x-special/gnome-copied-files`, Muffin umí jen jeden typ, takže
+      se taková položka nevloží jako text).
+- [x] Řádek: ikona souboru s počtem a názvy, cesty v prohlížeči.
+- [x] Vyjmutí (Ctrl+X) z historie nabízet jako kopírování.
+- [x] Uložení na disk (jen URI), hledání v cestách.
+- [x] Přepínač v nastavení (výchozí zapnuto).
 
 ## E. Oblíbené
 
