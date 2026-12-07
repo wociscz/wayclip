@@ -34,6 +34,9 @@ def json_strings():
                 out.append((item[field], f'{ref}->{field}'))
         for option in (item.get('options') or {}):
             out.append((option, f'{ref}->options'))
+        for column in (item.get('columns') or []):
+            if column.get('title'):
+                out.append((column['title'], f'{ref}->columns'))
     meta = json.load(open(os.path.join(APPLET, 'metadata.json')))
     for field in ('name', 'description', 'comments'):
         if meta.get(field):

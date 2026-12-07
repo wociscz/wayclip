@@ -46,7 +46,7 @@ are covered as well.
 |---|---|
 | `applet/applet.js` | Selections, history, settings, panel menu |
 | `applet/clipwindow.js` | The clipboard window (modal overlay drawn by Cinnamon) |
-| `applet/store.js` | History on disk |
+| `applet/store.js` | History and favorites on disk |
 | `applet/settings_widgets.py` | Custom widget for the settings dialog (history folder) |
 | `applet/settings-schema.json` | Settings |
 | `applet/stylesheet.css` | Window styles |
@@ -80,7 +80,36 @@ are covered as well.
   CLIPBOARD holds (Ctrl+C pressed within the settle time) is not recorded.
   Exact match only.
 - **Order** is arrival order. Clicking an entry only makes it active; a new
-  copy of existing content or a drag to the other column moves it to the top.
+  copy of existing content moves it to the top. A drag puts it where it is
+  dropped (`_place`). It gets a time between its new neighbours, so the
+  lists stay ordered by time, and in merge mode the place is one in the
+  merged view (the entry goes into the clipboard list at that time and out
+  of the other one). Over the limit the oldest other entry goes, never the
+  one placed.
+- **Drop gap.** While an entry is dragged over a column that takes it, the
+  rows there move apart where it would land: a gap widget grows in, the old
+  one shrinks away. The place is computed from the rows' own heights, not
+  from where they are drawn, so the gap does not move the place it marks.
+  Near the top or bottom edge a timer scrolls the list, because a drag sends
+  no motion while the pointer rests. A drop changes the data at once
+  (`_localChange`, no redraw), takes the drag actor from the drag (moved into
+  the window, where DND does not destroy it) and glides it into the gap with
+  a `Clutter.Timeline` that reads the gap's position on every frame, because
+  the rows the entry leaves (its old place, the source column when it
+  moves, the same content in the target) shrink meanwhile. The lists are
+  not redrawn after it: building them takes about 50 ms of JavaScript plus
+  the layout of every row, and Cinnamon, with the pointer, stands still
+  meanwhile. `_settleDrop()` puts one new row in place of the gap, the rows
+  that shrank remove themselves, and the other rows only update which
+  selection holds them (`Row.setState`). When the rows do not match the
+  data then (something else changed meanwhile), it falls back to a redraw.
+  The space under a row is its own `margin_bottom`, not the list's spacing:
+  a row shrinking to height 0 would keep the spacing until it is removed,
+  and the rows below would jump by it. The margin shrinks with the row (also
+  when deleting, and grows back with Ctrl+Z). Other redraws wait until the
+  drop has settled. Within one column only the order changes,
+  no selection is set. Thumbnails are cached by the image bytes, which
+  copies share, so a copied image does not blink while it decodes.
 - **Owner gone.** When the clipboard owner disappears (application closed),
   the last recorded entry is offered again (`restore-on-owner-loss`).
   Content skipped as sensitive is never restored.
@@ -104,14 +133,119 @@ are covered as well.
   the column width. The ellipsis check runs in an idle after allocation:
   changing actors inside the layout pass makes Clutter warn. The eye keeps
   its space when hidden (opacity), so the label width does not depend on it.
-  The viewer is a child of the backdrop, so list redraws keep it, and it
-  shows at most 100 000 characters, because the layout runs synchronously in
+  The viewer is a child of the backdrop, so list redraws keep it. It shows
+  at most 65 000 bytes of UTF-8: Clutter.Text cuts off anything past 65 534
+  bytes (about 32 000 Czech characters), and the layout runs synchronously in
   the Cinnamon process. Images larger than the thumbnail get the eye too.
+- **Deleting a row** removes the entry from the history at once, but not
+  through a redraw: the row fades out, its height eases to 0 and only then is
+  it destroyed, so the rows below slide up. The `refresh()` that the delete
+  triggers is skipped, and other refreshes wait until no row is going away.
+  Del and F pick the row under the pointer (a stage pick at key press, not the
+  `hover` flag, which goes stale when rows slide under a resting pointer),
+  unless the keyboard moved since the last pointer motion. Then it takes the
+  keyboard position. Clutter updates `hover` only on pointer motion, so the
+  row that slides under a resting pointer is set hovered by hand (until the
+  next motion, then `sync_hover()`).
+  With animations off the eases end at once, so the row is destroyed in an
+  idle, never inside the click handler of its own ✕ button.
+- **Copied files.** A file manager offers `x-special/gnome-copied-files`
+  ("copy" or "cut", then one URI per line) besides the paths as text. It is
+  read before text and stored as `{ kind: 'files', uris }` (key `f:` + URIs,
+  `text` = the paths for search and the viewer). Wayclip offers it back as
+  that type only, with "copy" (a cut must not move the files twice): a
+  `Meta.SelectionSourceMemory` holds one type, and a `Meta.SelectionSource`
+  subclass in JS is not possible because GJS cannot implement the
+  `read_async` vfunc (it takes a callback). So the entry pastes in file
+  managers, not as text. Files are not copied into PRIMARY in merge mode.
+- **Sensitive data.** A text entry that matches an enabled pattern
+  (`sensitive-patterns`, a Cinnamon `list` setting, compiled with the `m`
+  flag, an invalid one is logged and skipped) gets
+  `entry.sensitive = { name, duration, expires }` (monotonic time). New
+  entries are checked in `_record()`, stored ones after loading, all of them
+  again when the settings change (off or no longer matching makes an entry
+  normal again). A new copy of the same content starts the time anew, a drag
+  to the other column shares the deadline (`copyEntry`). One timer runs for
+  the nearest deadline. When it fires, the entry is replaced in its list by
+  `{ kind: 'expired', name }`. Each selection keeps the deadline of the
+  sensitive content it holds (`_held`), apart from the history, so deleting
+  the entry or clearing the history does not cancel it. When that deadline
+  passes the selection gets an empty `SelectionSourceMemory`. The window
+  closes a viewer whose entry is gone, and the applet refuses to set or move
+  an entry object whose time is up. The store skips both kinds, and the owner-loss
+  restore never offers a sensitive entry. In the window a sensitive row has a
+  clock (`St.DrawingArea`, redrawn every 500 ms while open). A note row
+  cannot be set, dragged, viewed or found, only deleted.
+- **Undo.** `windowDelete()` returns what it removed and from which list
+  position, `windowRestore()` puts it back (skipped if the same content
+  arrived again meanwhile). The window keeps these on a stack until it
+  closes. Ctrl+Z inserts the row at its place and lets it grow in, again
+  without a redraw.
+- **Favorites** are a list of their own (`_favs`), not part of `_hist`, so
+  that clearing the history and its store never touch them. A second
+  `HistoryStore` keeps them in the history folder as `favorites.json` and
+  `fav-<sha1>.png` (the history's store deletes every `img-*.png` it does not
+  know). They are loaded at startup and saved on every change, whatever
+  `persist-history` says, and they move with the folder. The switch only
+  hides them, the files stay. Adding copies the entry (`copyEntry`). A drop
+  puts it at the gap and F on top, an existing one moves there, so a drag
+  inside the panel changes the order. Sensitive and expired entries are
+  refused, and so is a new one once there are `history-size` favorites
+  (lowering the limit removes nothing). No favorite is marked as current. A
+  click sets it in both selections (files in CLIPBOARD only) and closes the
+  window, without adding it to the history. A drop on a column adds a copy
+  there and sets it in that selection, and the window stays open.
+  In the window the favorites are the last column, so search, blur, delete,
+  undo and the keyboard work as in the others. It is drawn as a panel in a
+  `BinLayout` over the lists, and a narrow tab keeps a strip of its own at
+  the right edge. Hidden, the panel is moved past the edge of the clipping
+  area by `translation_x`: picking respects the clip, so nothing there takes
+  the pointer, and the rows stay mapped (one may hold the key focus). It is
+  out while the pointer is on the tab or on the panel (computed from the
+  motion events, not `hover`, which a resting pointer does not update),
+  while an entry that can be added is dragged over it (a DND drag monitor,
+  because a drag holds the events), and while the keyboard position is in
+  it. It goes back after 300 ms. During a drag only the drag counts, and it
+  goes back at once when the pointer leaves it, so that the column under it
+  can take the drop. Left and Shift+Tab go
+  backwards through the columns. While searching the tab shows the number of
+  matches and is marked when there are some.
+- **Scroll position.** A redraw (a new capture while the window is open)
+  builds new lists. Each one is scrolled to where the old one was in the
+  stage's `before-paint` of the first frame after the layout: the
+  adjustment's own `changed` is too early, because the layout pass sets the
+  old value again right after it. A drag to the other column and Q still
+  start at the top, where the new entry is.
+- **Privacy mode** blurs the content actors: each row label and thumbnail,
+  the drag actor, the viewer's scroll view (not its text, which can be taller
+  than a texture) and the image in the viewer. The blur is a `ShaderEffect`
+  subclass with a static shader source, so all instances share one program
+  (a plain `ShaderEffect` with `set_shader_source` compiles one per instance,
+  and Cogl warns past 50). The sample step is a uniform per actor, set from
+  its allocation. Until it is set the shader draws nothing, so the content
+  never shows sharp on the first frame. Images get a step in proportion to
+  their size and a fine pass first, which fills the gaps between the samples
+  of the coarse one. Showing and hiding flips `enabled` on the effects, no
+  redraw of the lists. Every opening starts from the setting. While hidden,
+  K does not prefill the last query (it is kept unless another one is typed).
+- **Search** (K) is an `St.Entry` above the lists, outside what `_build()`
+  replaces, so a capture during typing does not interrupt it. It has the key
+  focus while searching, so the keyboard position is drawn by the
+  `wayclip-row-selected` class instead of `:focus`. Only Esc, Enter, F3,
+  Up/Down, Page Up/Down and Tab are taken from it. Del deletes a row only when
+  it would delete no text. Rows are hidden, not rebuilt, on each keystroke.
+  Matching folds case, accents (NFD without marks) and white space runs. The
+  folded whole text is cached per entry. Matches are marked with Pango markup
+  in the preview. A match outside it, or cut off by the ellipsis (measured on
+  an unellipsized copy of the layout), marks the eye instead. The viewer marks
+  up to 1000 matches and scrolls to the first. When that lies past the part
+  it can show from the start, it shows the part around it. The last query is kept in
+  memory only, never on disk.
 - **Images in the window** (thumbnails and the viewer) are decoded with
   `GdkPixbuf.Pixbuf.new_from_stream_at_scale_async` at the size they are
   shown at (never scaled up) and drawn as `St.ImageContent`. Not through a
   `Gio.BytesIcon`: St.TextureCache loads a GIcon into a square and stretches
-  anything that is not square. Thumbnails are kept per entry (`WeakMap`), a
+  anything that is not square. Thumbnails are kept per image bytes (`WeakMap`), a
   decode still running when its actor goes away is cancelled.
 - **Settings quirks.** Cinnamon's settings dialog can only hide or show rows
   (`dependency`, also `!key`), not grey them out. `"type": "custom"` loads
