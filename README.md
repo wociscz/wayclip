@@ -79,9 +79,17 @@ native Wayland and XWayland applications alike.
   *Clear history* keeps them.
 - **English and Czech.**
 
-| Panel menu | Merged clipboards |
+| Favorites | Search |
 |---|---|
-| ![Panel menu](docs/screenshots/menu.png) | ![Merged mode](docs/screenshots/window-merged.png) |
+| ![Favorites](docs/screenshots/window-favorites.png) | ![Search](docs/screenshots/window-search.png) |
+
+| Privacy mode | Merged clipboards |
+|---|---|
+| ![Privacy mode](docs/screenshots/window-privacy.png) | ![Merged mode](docs/screenshots/window-merged.png) |
+
+| Panel menu |
+|---|
+| ![Panel menu](docs/screenshots/menu.png) |
 
 ## Using it
 
