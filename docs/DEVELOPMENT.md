@@ -192,8 +192,9 @@ are covered as well.
   inside the panel changes the order. Sensitive and expired entries are
   refused, and so is a new one once there are `history-size` favorites
   (lowering the limit removes nothing). No favorite is marked as current. A
-  click sets it in both selections (files in CLIPBOARD only) and closes the
-  window, without adding it to the history. A drop on a column adds a copy
+  click works like copying it again: a copy goes on top of the history of
+  each tracked selection (one history in merge mode), both selections hold
+  it (files the clipboard only), and the window closes. A drop on a column adds a copy
   there and sets it in that selection, and the window stays open.
   In the window the favorites are the last column, so search, blur, delete,
   undo and the keyboard work as in the others. It is drawn as a panel in a

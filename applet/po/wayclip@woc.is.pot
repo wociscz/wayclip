@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: wayclip@woc.is\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-07 16:39+0100\n"
+"POT-Creation-Date: 2026-12-07 18:53+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -49,40 +49,40 @@ msgstr ""
 msgid "Click: both clipboards · Drag: one of them"
 msgstr ""
 
-#: applet.js:1207
+#: applet.js:1226
 msgid "Show clipboards"
 msgstr ""
 
-#: applet.js:1212
+#: applet.js:1231
 #, javascript-format
 msgid "Show clipboards (%s)"
 msgstr ""
 
-#: applet.js:1218
+#: applet.js:1237
 msgid "Track Ctrl+C"
 msgstr ""
 
-#: applet.js:1219
+#: applet.js:1238
 msgid "Track mouse selection"
 msgstr ""
 
-#: applet.js:1220
+#: applet.js:1239
 msgid "Merge clipboards"
 msgstr ""
 
-#: applet.js:1223
+#: applet.js:1242
 msgid "Clear history"
 msgstr ""
 
-#: applet.js:1226
+#: applet.js:1245
 msgid "Settings…"
 msgstr ""
 
-#: applet.js:1248
+#: applet.js:1267
 msgid "Wayclip – clipboard history"
 msgstr ""
 
-#: applet.js:1248
+#: applet.js:1267
 msgid "Wayclip – tracking off"
 msgstr ""
 

@@ -863,12 +863,15 @@ class WayclipApplet extends Applet.IconApplet {
     }
 
     // Only marks the entry as the active one; the order stays as it is
-    // (it changes only by a drag). A click on a favorite puts it into both
-    // selections without adding it to the history.
+    // (it changes only by a drag). A favorite is different, see below.
     windowActivate(entry, colKey) {
         if (this._isExpired(entry))
             return;
-        if (colKey === 'merged' || colKey === 'favorites') {
+        if (colKey === 'favorites') {
+            this._activateFavorite(entry);
+            return;
+        }
+        if (colKey === 'merged') {
             // Files belong to the clipboard only.
             this._setOwner(CLIPBOARD, entry);
             if (entry.kind !== 'files')
@@ -984,6 +987,22 @@ class WayclipApplet extends Applet.IconApplet {
         this._log('window: favorite added');
         this._favoritesChanged();
         return true;
+    }
+
+    // A click on a favorite works like copying it again: a copy goes on top
+    // of the history of each tracked selection, and both selections hold it.
+    // Files go into the clipboard only. In merge mode there is one history.
+    _activateFavorite(fav) {
+        const targets = fav.kind === 'files' ? ['clipboard'] : ['clipboard', 'primary'];
+        let lists = targets.filter(k => this._isTracked(k));
+        if (this.merge_selections)
+            lists = lists.slice(0, 1);
+        const stored = {};
+        for (const k of lists)
+            stored[k] = this._record(k, copyEntry(fav));
+        for (const k of targets)
+            this._setOwner(typeOf(k), stored[k] || stored[lists[0]] || fav);
+        this._log('window: favorite set');
     }
 
     // ---- sensitive data --------------------------------------------------
