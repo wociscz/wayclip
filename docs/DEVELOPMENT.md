@@ -120,6 +120,18 @@ are covered as well.
   next motion, then `sync_hover()`).
   With animations off the eases end at once, so the row is destroyed in an
   idle, never inside the click handler of its own ✕ button.
+- **Privacy mode** blurs the content actors: each row label and thumbnail,
+  the drag actor, the viewer's scroll view (not its text, which can be taller
+  than a texture) and the image in the viewer. The blur is a `ShaderEffect`
+  subclass with a static shader source, so all instances share one program
+  (a plain `ShaderEffect` with `set_shader_source` compiles one per instance,
+  and Cogl warns past 50). The sample step is a uniform per actor, set from
+  its allocation. Until it is set the shader draws nothing, so the content
+  never shows sharp on the first frame. Images get a step in proportion to
+  their size and a fine pass first, which fills the gaps between the samples
+  of the coarse one. Showing and hiding flips `enabled` on the effects, no
+  redraw of the lists. Every opening starts from the setting. While hidden,
+  K does not prefill the last query (it is kept unless another one is typed).
 - **Search** (K) is an `St.Entry` above the lists, outside what `_build()`
   replaces, so a capture during typing does not interrupt it. It has the key
   focus while searching, so the keyboard position is drawn by the

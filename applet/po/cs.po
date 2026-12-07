@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: wayclip@woc.is\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-07 10:12+0100\n"
+"POT-Creation-Date: 2026-12-07 10:26+0100\n"
 "PO-Revision-Date: 2026-12-06 19:30+0100\n"
 "Last-Translator: woc.is\n"
 "Language-Team: Czech\n"
@@ -73,103 +73,119 @@ msgstr "Wayclip – historie schránky"
 msgid "Wayclip – tracking off"
 msgstr "Wayclip – sledování vypnuto"
 
-#: clipwindow.js:349 clipwindow.js:1165
+#: clipwindow.js:428 clipwindow.js:1298
 #, javascript-format
 msgid "Image %d×%d"
 msgstr "Obrázek %d×%d"
 
-#: clipwindow.js:349 clipwindow.js:1174
+#: clipwindow.js:428 clipwindow.js:1307
 msgid "Image"
 msgstr "Obrázek"
 
-#: clipwindow.js:697
+#: clipwindow.js:787
 msgid "Type to search"
 msgstr "Zadejte hledaný text"
 
-#: clipwindow.js:768 clipwindow.js:1025
+#: clipwindow.js:864 clipwindow.js:1054
 msgid "Enter: set and close"
 msgstr "Enter: nastavit obsah schránky a zavřít"
 
-#: clipwindow.js:768
+#: clipwindow.js:864
 msgid "F3: show in full"
 msgstr "F3: zobrazit celé"
 
-#: clipwindow.js:768 clipwindow.js:775
+#: clipwindow.js:864 clipwindow.js:872
 msgid "Del: delete"
 msgstr "Del: smazat"
 
-#: clipwindow.js:768
+#: clipwindow.js:865
+msgid "F2: show contents"
+msgstr "F2: zobrazit obsah"
+
+#: clipwindow.js:865
+msgid "F2: hide contents"
+msgstr "F2: skrýt obsah"
+
+#: clipwindow.js:865
 msgid "Esc: show all"
 msgstr "Esc: zobrazit vše"
 
-#: clipwindow.js:770
+#: clipwindow.js:867
 msgid "Click: set and close"
 msgstr "Kliknutí: nastavit obsah schránky a zavřít"
 
-#: clipwindow.js:772
+#: clipwindow.js:869
 msgid "Drag: move to the other clipboard"
 msgstr "Přetažení: přesunout do druhé schránky"
 
-#: clipwindow.js:772
+#: clipwindow.js:869
 msgid "Drag: copy to the other clipboard"
 msgstr "Přetažení: zkopírovat do druhé schránky"
 
-#: clipwindow.js:774
+#: clipwindow.js:871
 msgid "Q: add codes from the image"
 msgstr "Q: přidat text z kódů v obrázku"
 
-#: clipwindow.js:775
+#: clipwindow.js:872
 msgid "V: show in full"
 msgstr "V: zobrazit celé"
 
-#: clipwindow.js:775
+#: clipwindow.js:872
 msgid "K: search"
 msgstr "K: hledat"
 
-#: clipwindow.js:775
+#: clipwindow.js:873 clipwindow.js:1055
+msgid "X: show contents"
+msgstr "X: zobrazit obsah"
+
+#: clipwindow.js:873 clipwindow.js:1055
+msgid "X: hide contents"
+msgstr "X: skrýt obsah"
+
+#: clipwindow.js:873
 msgid "Esc: close"
 msgstr "Esc: zavřít"
 
-#: clipwindow.js:790
+#: clipwindow.js:888
 #, javascript-format
 msgid "%s · tracking off"
 msgstr "%s · sledování vypnuto"
 
-#: clipwindow.js:810
+#: clipwindow.js:908
 msgid "Nothing yet"
 msgstr "Zatím nic"
 
-#: clipwindow.js:810
+#: clipwindow.js:908
 msgid "Empty"
 msgstr "Prázdná schránka"
 
-#: clipwindow.js:811
+#: clipwindow.js:909
 msgid "No matches"
 msgstr "Nic nenalezeno"
 
-#: clipwindow.js:1022
-msgid "Whole text"
-msgstr "Celý text"
-
-#: clipwindow.js:1025
+#: clipwindow.js:1055
 msgid "Esc: back"
 msgstr "Esc: zpět"
 
-#: clipwindow.js:1031
+#: clipwindow.js:1152
+msgid "Whole text"
+msgstr "Celý text"
+
+#: clipwindow.js:1162
 msgid "Set and close"
 msgstr "Nastavit a zavřít"
 
-#: clipwindow.js:1064
+#: clipwindow.js:1195
 #, javascript-format
 msgid "Showing characters %s to %s of %s."
 msgstr "Zobrazeny znaky %s až %s z celkového počtu %s."
 
-#: clipwindow.js:1068
+#: clipwindow.js:1199
 #, javascript-format
 msgid "Showing the first %s of %s characters."
 msgstr "Zobrazeno prvních %s z %s znaků."
 
-#: clipwindow.js:1170
+#: clipwindow.js:1303
 msgid "Scaled down to fit the screen."
 msgstr "Zmenšeno, aby se vešlo na obrazovku."
 
@@ -365,6 +381,18 @@ msgstr "Zkopírovat (položka zůstane i ve zdrojové schránce)"
 #. settings-schema.json:drag-action->options
 msgid "Move (it leaves the source clipboard)"
 msgstr "Přesunout (položka se ze zdrojové schránky odebere)"
+
+#. settings-schema.json:blur-contents->description
+msgid "Privacy mode: blur the contents when the window opens"
+msgstr "Režim soukromí: rozmazat obsah při otevření okna"
+
+#. settings-schema.json:blur-contents->tooltip
+msgid ""
+"For screen sharing and streaming. X or the eye button in the window shows "
+"them."
+msgstr ""
+"Pro sdílení obrazovky a streamování. Obsah zobrazíte klávesou X nebo "
+"tlačítkem s ikonou oka v záhlaví okna."
 
 #. settings-schema.json:head-keys->description
 msgid "Keyboard shortcuts"

@@ -127,6 +127,12 @@
         "description": "Dragging an item to the other clipboard",
         "tooltip": "What happens to an item dragged from one column of the window to the other."
     },
+    "blur-contents": {
+        "type": "switch",
+        "default": false,
+        "description": "Privacy mode: blur the contents when the window opens",
+        "tooltip": "For screen sharing and streaming. X or the eye button in the window shows them."
+    },
     "head-keys": {
         "type": "header",
         "description": "Keyboard shortcuts"

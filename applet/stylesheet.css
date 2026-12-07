@@ -20,6 +20,8 @@
 .wayclip-brand { font-size: 0.85em; color: rgba(225, 225, 225, 0.45); padding-top: 3px; }
 .wayclip-settings-button { border-radius: 6px; padding: 6px; color: rgba(225, 225, 225, 0.7); }
 .wayclip-settings-button:hover { background-color: #303036; color: #ffffff; }
+.wayclip-privacy-on { background-color: rgba(197, 160, 124, 0.22); color: #c5a07c; }
+.wayclip-privacy-on:hover { background-color: rgba(197, 160, 124, 0.40); color: #ffffff; }
 .wayclip-hint { font-size: 0.85em; color: rgba(225, 225, 225, 0.55); }
 
 .wayclip-columns { spacing: 8px; }

@@ -123,7 +123,7 @@ class WayclipApplet extends Applet.IconApplet {
         for (const k of ['history-size', 'primary-history-size'])
             this.settings.bind(k, k.replace(/-/g, '_'), this._trimHistory);
         for (const k of ['capture-images', 'skip-sensitive', 'restore-on-owner-loss',
-                         'max-text-kb', 'max-image-mb', 'debug-log', 'zbar-available'])
+                         'max-text-kb', 'max-image-mb', 'debug-log', 'zbar-available', 'blur-contents'])
             this.settings.bind(k, k.replace(/-/g, '_'));
         this.settings.bind('decode-qr', 'decode_qr', this._onQrAvailabilityChanged);
         this.settings.bind('hotkey-show', 'hotkey_show', this._bindHotkey);

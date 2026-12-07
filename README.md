@@ -66,6 +66,8 @@ native Wayland and XWayland applications alike.
   nothing runs while nothing happens.
 - **Keyboard friendly.** Open it with **Ctrl+Alt+H** (configurable) and use it
   without a mouse.
+- **Privacy mode.** For screen sharing and streaming, the window can open with
+  all contents blurred. X shows them.
 - **English and Czech.**
 
 | Panel menu | Merged clipboards |
@@ -86,6 +88,7 @@ Open the window with **Ctrl+Alt+H** or from the panel icon → *Show clipboards*
 | Scroll the text, back to the list | wheel, click outside | ↑ ↓, Page Up/Down, Home/End, Esc |
 | Add the text of QR/bar codes in an image | code button | Q |
 | Search, show everything again | – | K and type, Esc |
+| Show or hide the contents (privacy mode) | eye in the top right corner | X (F2 while searching) |
 | Delete an entry | ✕ | Delete / Backspace (Delete only, while searching) |
 | Close | click outside | Esc |
 | Settings | gear in the top right corner | – |
@@ -161,6 +164,7 @@ in `~/.local`.
 | Save the history to disk | on |
 | History folder | `~/.local/state/wayclip` |
 | Dragging an item to the other clipboard | copy |
+| Privacy mode: blur the contents when the window opens | off |
 | Show the clipboard window | Ctrl+Alt+H |
 | Debug output to the log | off |
 
@@ -174,6 +178,8 @@ in `~/.local`.
   switch persistence off if that matters to you.
 - The debug log records clipboard *events* (type, size, timing), never their
   content.
+- Privacy mode blurs the contents in the window until you show them, for
+  screen sharing and streaming. It only covers the Wayclip window.
 - QR/bar code detection runs locally (`zbarimg`) on a temporary private file
   that is deleted right away.
 

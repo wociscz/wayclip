@@ -16,6 +16,9 @@
 // the lists. K starts a search: the rows are filtered while typing and the
 // matches are marked.
 //
+// Privacy mode: the contents can be blurred (from the start when the
+// setting is on). X, F2 or the header button shows or hides them.
+//
 // A text entry whose preview does not show all of it, or an image larger than
 // its thumbnail, gets an eye button (and the V key) that opens the whole text
 // in a scrollable viewer on top, or the image as large as the screen allows.
@@ -24,6 +27,7 @@ const Clutter = imports.gi.Clutter;
 const Cogl = imports.gi.Cogl;
 const GdkPixbuf = imports.gi.GdkPixbuf;
 const GLib = imports.gi.GLib;
+const GObject = imports.gi.GObject;
 const Gio = imports.gi.Gio;
 const St = imports.gi.St;
 const Pango = imports.gi.Pango;
@@ -220,6 +224,78 @@ function setPlain(lbl, text) {
     lbl.clutter_text.text = text;
 }
 
+// ---- privacy blur ---------------------------------------------------------
+//
+// A box blur in one shader, shared by all instances of the class (a plain
+// ShaderEffect with its own source compiles a program per instance). The
+// step is a uniform per actor. Until it is set the shader draws nothing, so
+// the content never shows sharp, not even for the first frame.
+
+const BLUR_SHADER = `
+uniform sampler2D tex;
+uniform float dx;
+uniform float dy;
+void main() {
+    if (dx <= 0.0 || dy <= 0.0) {
+        cogl_color_out = vec4(0.0);
+        return;
+    }
+    vec4 sum = vec4(0.0);
+    for (int i = -4; i <= 4; i++)
+        for (int j = -3; j <= 3; j++)
+            sum += texture2D(tex, cogl_tex_coord_in[0].st + vec2(float(i) * dx, float(j) * dy));
+    cogl_color_out = sum / 63.0 * cogl_color_in;
+}`;
+
+// GJS gives the class a new GType name when the applet is reloaded.
+const BlurEffect = GObject.registerClass(
+class WayclipBlurEffect extends Clutter.ShaderEffect {
+    vfunc_get_static_shader_source() {
+        return BLUR_SHADER;
+    }
+});
+
+// The distance between samples, in logical pixels, one per pass. Text needs
+// little. Images are blurred in proportion to their size, or a large
+// screenshot would stay readable; a first, fine pass fills the gaps between
+// the samples of the coarse one, which would show as stripes.
+const imageStep = (w, h) => Math.max(2, Math.max(w, h) / 40);
+const TEXT_BLUR = [() => 1.6];
+const IMAGE_BLUR = [(w, h) => imageStep(w, h) / 8, imageStep];
+
+function floatValue(x) {
+    const v = new GObject.Value();
+    v.init(GObject.TYPE_FLOAT);
+    v.set_float(x);
+    return v;
+}
+
+// Blur actor (enabled or not), one pass per step. Returns the effects.
+function addBlur(actor, steps, enabled) {
+    const effects = steps.map(() => new BlurEffect());
+    // The allocation, not width/height: those ask an actor that is not on
+    // the stage yet for its preferred size, which St complains about.
+    const update = () => {
+        const box = actor.get_allocation_box();
+        const w = box.x2 - box.x1, h = box.y2 - box.y1;
+        if (w <= 0 || h <= 0)
+            return;
+        effects.forEach((effect, i) => {
+            const px = steps[i](w, h);
+            effect.set_uniform_value('dx', floatValue(px / w));
+            effect.set_uniform_value('dy', floatValue(px / h));
+        });
+    };
+    for (const effect of effects) {
+        effect.set_uniform_value('tex', 0);
+        effect.enabled = enabled;
+        actor.add_effect(effect);
+    }
+    update();
+    actor.connect('notify::allocation', update);
+    return effects;
+}
+
 // ---- images ---------------------------------------------------------------
 //
 // Images are decoded here, off the main thread, rather than through a GIcon:
@@ -344,13 +420,17 @@ class Row {
         mark.opacity = isCurrent ? 255 : 0;
         box.add_child(mark);
 
+        this._blurs = [];
         if (entry.kind === 'image') {
-            box.add_child(thumbnail(entry));
+            const thumb = thumbnail(entry);
+            this._blurs.push(...addBlur(thumb, IMAGE_BLUR, win.contentsHidden));
+            box.add_child(thumb);
             box.add_child(label(entry.width ? _('Image %d×%d').format(entry.width, entry.height) : _('Image'),
                 'wayclip-row-label', true));
         } else {
             this._preview = previewText(entry.text);
             this._text = label(this._preview, 'wayclip-row-label', true);
+            this._blurs.push(...addBlur(this._text, TEXT_BLUR, win.contentsHidden));
             box.add_child(this._text);
         }
 
@@ -405,6 +485,11 @@ class Row {
 
     get shown() {
         return this.matches && !this.removing;
+    }
+
+    setBlurred(blurred) {
+        for (const b of this._blurs)
+            b.enabled = blurred;
     }
 
     // The eye keeps its space when hidden, so that toggling it does not
@@ -523,11 +608,11 @@ class Row {
     // DND source protocol
     getDragActor() {
         const box = new St.BoxLayout({ style_class: 'wayclip-drag' });
-        if (this.entry.kind === 'image') {
-            box.add_child(thumbnail(this.entry));
-        } else {
-            box.add_child(label(previewText(this.entry.text, 50), null));
-        }
+        const image = this.entry.kind === 'image';
+        const content = image ? thumbnail(this.entry) : label(previewText(this.entry.text, 50), null);
+        if (this._win.contentsHidden)
+            addBlur(content, image ? IMAGE_BLUR : TEXT_BLUR, true);
+        box.add_child(content);
         return box;
     }
 
@@ -576,6 +661,7 @@ var ClipWindow = class ClipWindow {
         this._dropActor = null;
         this._viewer = null;
         this._searching = false;
+        this.contentsHidden = false;
         // The last search, offered again by the next K (kept in memory only).
         this._lastQuery = '';
         this.merged = false;
@@ -630,6 +716,9 @@ var ClipWindow = class ClipWindow {
                                   monitor.y + Math.round((monitor.height - height) / 2));
 
         this._focus = { col: 0, row: 0 };
+        // Privacy mode: every opening starts hidden, a shown state never
+        // carries over.
+        this.contentsHidden = !!this._applet.blur_contents;
         this._selected = null;
         this._forcedHover = null;
         // Del takes the row under the pointer (which shows as hovered from
@@ -650,7 +739,8 @@ var ClipWindow = class ClipWindow {
             this._refreshId = 0;
         }
         if (this._searching)
-            this._lastQuery = this._entry.text;
+            this._lastQuery = this._entry.text || this._keptQuery || '';
+        this._keptQuery = null;
         this._searching = false;
         const backdrop = this._backdrop;
         this._backdrop = null;
@@ -731,6 +821,12 @@ var ClipWindow = class ClipWindow {
         header.add_child(this._hints);
         this._updateHints();
 
+        this._privacyButton = new St.Button({ style_class: 'wayclip-settings-button', can_focus: false });
+        Clutter.Actor.prototype.set_y_align.call(this._privacyButton, Clutter.ActorAlign.START);
+        this._privacyButton.connect('clicked', () => this.toggleContents());
+        top.add_child(this._privacyButton);
+        this._updatePrivacyButton();
+
         const settings = new St.Button({
             style_class: 'wayclip-settings-button',
             can_focus: false,
@@ -765,14 +861,16 @@ var ClipWindow = class ClipWindow {
         const model = this._model;
         let hints;
         if (this._searching) {
-            hints = [_('Enter: set and close'), _('F3: show in full'), _('Del: delete'), _('Esc: show all')];
+            hints = [_('Enter: set and close'), _('F3: show in full'), _('Del: delete'),
+                this.contentsHidden ? _('F2: show contents') : _('F2: hide contents'), _('Esc: show all')];
         } else {
             hints = [_('Click: set and close')];
             if (!model.merged)
                 hints.push(model.dragMoves ? _('Drag: move to the other clipboard') : _('Drag: copy to the other clipboard'));
             if (model.columns[0].qrEnabled)
                 hints.push(_('Q: add codes from the image'));
-            hints.push(_('V: show in full'), _('K: search'), _('Del: delete'), _('Esc: close'));
+            hints.push(_('V: show in full'), _('K: search'), _('Del: delete'),
+                this.contentsHidden ? _('X: show contents') : _('X: hide contents'), _('Esc: close'));
         }
         this._hints.text = hints.join(' · ');
     }
@@ -929,6 +1027,34 @@ var ClipWindow = class ClipWindow {
         }
     }
 
+    // ---- privacy -----------------------------------------------------------
+
+    toggleContents() {
+        this.contentsHidden = !this.contentsHidden;
+        for (const column of this._columns) {
+            for (const row of column.rows)
+                row.setBlurred(this.contentsHidden);
+        }
+        if (this._viewer) {
+            for (const b of this._viewer.blur)
+                b.enabled = this.contentsHidden;
+            this._viewer.hints.text = this._viewerHints();
+        }
+        this._updateHints();
+        this._updatePrivacyButton();
+    }
+
+    _updatePrivacyButton() {
+        const hidden = this.contentsHidden;
+        this._privacyButton.child = icon(hidden ? 'wayclip-hidden-symbolic' : 'wayclip-view-symbolic', 16);
+        toggleClass(this._privacyButton, 'wayclip-privacy-on', hidden);
+    }
+
+    _viewerHints() {
+        return [_('Enter: set and close'),
+            this.contentsHidden ? _('X: show contents') : _('X: hide contents'), _('Esc: back')].join(' · ');
+    }
+
     // ---- search ------------------------------------------------------------
 
     // K: the search line with the last query, selected, so that typing
@@ -937,7 +1063,10 @@ var ClipWindow = class ClipWindow {
         this._searching = true;
         this._searchBar.show();
         this._updateHints();
-        this._entry.text = this._lastQuery;
+        // While hidden, the last query is not shown either. It is kept for
+        // later unless something else is searched.
+        this._keptQuery = this.contentsHidden ? this._lastQuery : null;
+        this._entry.text = this.contentsHidden ? '' : this._lastQuery;
         this._entry.grab_key_focus();
         this._entry.clutter_text.set_selection(0, -1);
         this._applySearch(true);
@@ -947,7 +1076,8 @@ var ClipWindow = class ClipWindow {
     // entry it was on.
     _endSearch() {
         const row = this._currentRow();
-        this._lastQuery = this._entry.text;
+        this._lastQuery = this._entry.text || this._keptQuery || '';
+        this._keptQuery = null;
         this._searching = false;
         this._searchBar.hide();
         this._updateHints();
@@ -1022,7 +1152,8 @@ var ClipWindow = class ClipWindow {
         const titleLabel = label(_('Whole text'), 'wayclip-title');
         titleBox.add_child(titleLabel);
         header.add_child(titleBox);
-        header.add_child(label([_('Enter: set and close'), _('Esc: back')].join(' · '), 'wayclip-hint'));
+        const hints = label(this._viewerHints(), 'wayclip-hint');
+        header.add_child(hints);
         top.add_child(header);
 
         const use = new St.Button({
@@ -1045,7 +1176,7 @@ var ClipWindow = class ClipWindow {
         box.add_child(top);
 
         if (kind === 'image') {
-            this._fillImageViewer(box, titleLabel, row.entry, monitor);
+            const blur = this._fillImageViewer(box, titleLabel, row.entry, monitor);
             this._backdrop.add_child(scrim);
             // Sized by its content: place it once it is on the stage and
             // has its style.
@@ -1053,7 +1184,7 @@ var ClipWindow = class ClipWindow {
             const [, height] = box.get_preferred_height(width);
             box.set_position(monitor.x + Math.round((monitor.width - width) / 2),
                              monitor.y + Math.round((monitor.height - height) / 2));
-            this._viewer = { actor: scrim, scroll: null, row };
+            this._viewer = { actor: scrim, scroll: null, row, hints, blur };
             this.rowFocused(row);
             return;
         }
@@ -1092,6 +1223,8 @@ var ClipWindow = class ClipWindow {
         }
         content.add_child(body);
         scroll.add_actor(content);
+        // On the view, not on the text, which can be taller than a texture.
+        const blur = addBlur(scroll, TEXT_BLUR, this.contentsHidden);
         box.add_child(scroll);
 
         const width = Math.round(Math.min(1100, monitor.width * 0.8));
@@ -1113,7 +1246,7 @@ var ClipWindow = class ClipWindow {
         }
 
         this._backdrop.add_child(scrim);
-        this._viewer = { actor: scrim, scroll, row };
+        this._viewer = { actor: scrim, scroll, row, hints, blur };
         this.rowFocused(row);
     }
 
@@ -1176,8 +1309,10 @@ var ClipWindow = class ClipWindow {
             actor = imageActor(entry, side, side);
             actor.content_gravity = Clutter.ContentGravity.RESIZE_ASPECT;
         }
-        box.add_child(new St.Bin({ style_class: 'wayclip-viewer-image', child: actor,
-                                   x_expand: true, y_expand: true }));
+        const bin = new St.Bin({ style_class: 'wayclip-viewer-image', child: actor,
+                                 x_expand: true, y_expand: true });
+        box.add_child(bin);
+        return addBlur(bin, IMAGE_BLUR, this.contentsHidden);
     }
 
     closeViewer() {
@@ -1203,6 +1338,11 @@ var ClipWindow = class ClipWindow {
     // reaches the rows underneath.
     _viewerKey(event) {
         switch (event.get_key_symbol()) {
+        case Clutter.KEY_x:
+        case Clutter.KEY_X:
+        case Clutter.KEY_F2:
+            this.toggleContents();
+            break;
         case Clutter.KEY_Escape:
         case Clutter.KEY_v:
         case Clutter.KEY_V:
@@ -1450,6 +1590,9 @@ var ClipWindow = class ClipWindow {
                     this.showViewer(r);
                 return Clutter.EVENT_STOP;
             }
+            case Clutter.KEY_F2:
+                this.toggleContents();
+                return Clutter.EVENT_STOP;
             case Clutter.KEY_Delete:
             case Clutter.KEY_KP_Delete: {
                 // Deletes a row only where it would delete no text.
@@ -1481,6 +1624,11 @@ var ClipWindow = class ClipWindow {
         case Clutter.KEY_k:
         case Clutter.KEY_K:
             this._startSearch();
+            return Clutter.EVENT_STOP;
+        case Clutter.KEY_x:
+        case Clutter.KEY_X:
+        case Clutter.KEY_F2:
+            this.toggleContents();
             return Clutter.EVENT_STOP;
         case Clutter.KEY_q:
         case Clutter.KEY_Q: {
