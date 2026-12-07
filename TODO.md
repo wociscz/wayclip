@@ -1,0 +1,94 @@
+# Wayclip 1.2.0 – TODO
+
+Pracovní seznam pro větev `v1.2.0`. Před sloučením do `main` ho smažeme.
+
+Hotovo už v této větvi: mazání položky pod myší s animací, hledání (K),
+režim soukromí (rozmazání, X), prohlížeč řeže dlouhé texty podle bajtů.
+
+## A. Vrácení smazání (Ctrl+Z)
+
+- [ ] Ctrl+Z vrátí naposledy smazanou položku na její původní místo
+      a do původního sloupce (opakovaně, víc kroků zpět).
+- [ ] Paměť smazaných platí jen do zavření okna, na disk nic.
+- [ ] Vrácená položka se objeví animací (opak mazání).
+- [ ] Ctrl+Z i při hledání (v poli hledání jinak nic nedělá).
+- [ ] Nápověda v hlavičce, README, DEVELOPMENT.md.
+
+## B. Posun seznamu a sloučený režim
+
+- [ ] Překreslení seznamu (nová kopie při otevřeném okně, přetažení,
+      Q) zachová posun každého sloupce, nesmí odskočit nahoru.
+- [ ] Otestovat sloučený režim: mazání, Ctrl+Z, hledání, soukromí,
+      prohlížeč, QR. Bez přepnutí uživatelova nastavení natrvalo
+      (vrátit po testu).
+
+## C. Citlivé údaje s automatickým zmizením
+
+Nastavení (nová sekce):
+- [ ] Přepínač „Automaticky mazat citlivé údaje“.
+- [ ] Doba do zmizení (výchozí 60 s).
+- [ ] Editor vzorů: seznam (zapnuto, název, regulární výraz), typ
+      nastavení `list` v Cinnamonu. Neplatný výraz se přeskočí a zapíše
+      do logu.
+- [ ] Výchozí vzory: GitHub (`ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`,
+      `github_pat_`), GitLab (`glpat-`), AWS přístupový klíč (`AKIA…`),
+      Slack (`xox…-`), Stripe (`sk_live_`, `rk_live_`), Google API
+      (`AIza…`), OpenAI (`sk-…`), Anthropic (`sk-ant-…`), npm (`npm_`),
+      PyPI (`pypi-`), JWT (`eyJ….eyJ….…`), privátní klíč
+      (`-----BEGIN … PRIVATE KEY-----`).
+      Čísla karet zatím ne, bez kontroly Luhnem je moc falešných shod.
+
+Chování:
+- [ ] Položka, která odpovídá vzoru, se nikdy neukládá na disk.
+- [ ] V okně má u sebe hodiny: kruhová výseč, která ubývá (kreslená,
+      v barvách ostatních ikon), aktualizace jen při otevřeném okně.
+- [ ] Po uplynutí doby se položka nahradí zástupcem „Odstraněno:
+      <název vzoru>“. Ten nejde vybrat, přetáhnout, prohlédnout ani
+      najít hledáním. Zmizí, až vypadne přes limit délky historie.
+      Na disk se neukládá.
+- [ ] Pokud schránka v tu chvíli pořád drží ten údaj, vyprázdní se
+      taky (jako to dělají správci hesel).
+      **Ověřit s Janem:** souhlas?
+- [ ] „Zachovat schránku po zavření aplikace“ takový údaj nikdy
+      neobnoví.
+- [ ] Platí pro obě schránky i pro sloučený režim.
+
+## D. Kopírování souborů
+
+- [ ] Ověřit, co Nemo na Waylandu nabízí při Ctrl+C a Ctrl+X
+      (`x-special/gnome-copied-files`, `text/uri-list`, text).
+- [ ] Uložit tyto typy s položkou, při výběru z historie je nabídnout
+      znovu, aby Ctrl+V v Nemu vložilo soubory.
+- [ ] Řádek: ikona souboru a „3 soubory: a.txt, b.png, …“.
+- [ ] Vyjmutí (Ctrl+X) z historie nabízet jako kopírování, aby se
+      soubory nepřesouvaly podruhé.
+- [ ] Uložení na disk (jen cesty), hledání v názvech souborů.
+
+## E. Oblíbené
+
+- [ ] Třetí sloupec vpravo, sbalený do úzkého ouška. Rozbalí se po
+      najetí myší a při tažení položky nad ouško. Překrývá sloupce,
+      nemění jejich šířku.
+- [ ] Přetažení položky ze schránky do oblíbených ji přidá (zkopíruje).
+- [ ] Klik na oblíbenou ji nastaví do obou schránek. Přetažení na
+      sloupec ji nastaví jen do té schránky. Ve sloučeném režimu obojí
+      stejně.
+- [ ] Odebrání z oblíbených křížkem (a Ctrl+Z).
+- [ ] Limit podle nastavení délky historie schránky.
+- [ ] Ukládají se na disk vždy, i když je ukládání historie vypnuté
+      (jinak by po restartu zmizely). „Vymazat historii“ je nemaže.
+      **Ověřit s Janem:** souhlas?
+- [ ] Citlivé údaje (C) do oblíbených nejdou.
+- [ ] Klávesnice: Tab/šipky projdou i do oblíbených.
+- [ ] Hledání a režim soukromí platí i pro oblíbené.
+
+## F. Před vydáním 1.2.0
+
+- [ ] Nové snímky do README jen s ukázkovými daty, nikdy se skutečnou
+      schránkou (nastavení, okno, hledání, soukromí, oblíbené).
+- [ ] Verze 1.2.0 v `metadata.json`, `tools/makepot.py`, Codex na
+      české texty, `msgfmt --check`.
+- [ ] README, Spices README, DEVELOPMENT.md.
+- [ ] `tools/build-deb.sh`, `tools/build-spices.sh`.
+- [ ] Smazat tento soubor, sloučit do `main`, tag `v1.2.0`, push
+      jen `main` a tag.
