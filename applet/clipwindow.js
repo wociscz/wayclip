@@ -421,7 +421,12 @@ class Row {
         box.add_child(mark);
 
         this._blurs = [];
-        if (entry.kind === 'image') {
+        if (entry.kind === 'expired') {
+            // Only a note that something sensitive was here.
+            this.actor.add_style_class_name('wayclip-row-expired');
+            box.add_child(icon('wayclip-expired-symbolic', 14, 'wayclip-expired-icon'));
+            box.add_child(label(_('Deleted: %s').format(entry.name), 'wayclip-row-label', true));
+        } else if (entry.kind === 'image') {
             const thumb = thumbnail(entry);
             this._blurs.push(...addBlur(thumb, IMAGE_BLUR, win.contentsHidden));
             box.add_child(thumb);
@@ -437,6 +442,10 @@ class Row {
         // Also what the other selection holds right now.
         if (col.other !== null && entry.key === col.other)
             box.add_child(icon(col.otherIcon, 14, 'wayclip-other-mark'));
+
+        // Sensitive: a clock face whose filled part shows the time left.
+        if (entry.sensitive)
+            box.add_child(win.addClock(entry.sensitive));
 
         // The image holds QR/bar codes: the button adds their text.
         this.hasCodes = col.qrEnabled && entry.kind === 'image' && Array.isArray(entry.qr) && entry.qr.length > 0;
@@ -477,7 +486,7 @@ class Row {
         this.actor.connect('clicked', () => this._win.activateRow(this));
         this.actor.connect('key-focus-in', () => this._win.rowFocused(this));
 
-        if (!win.merged) {
+        if (!win.merged && entry.kind !== 'expired') {
             this._draggable = DND.makeDraggable(this.actor, { restoreOnSuccess: false });
             this._draggable.connect('drag-end', () => this._win.clearDropHighlight());
         }
@@ -662,6 +671,8 @@ var ClipWindow = class ClipWindow {
         this._viewer = null;
         this._searching = false;
         this.contentsHidden = false;
+        this._clocks = [];
+        this._clockTimer = 0;
         // The last search, offered again by the next K (kept in memory only).
         this._lastQuery = '';
         this.merged = false;
@@ -739,6 +750,10 @@ var ClipWindow = class ClipWindow {
         if (this._refreshId) {
             GLib.source_remove(this._refreshId);
             this._refreshId = 0;
+        }
+        if (this._clockTimer) {
+            GLib.source_remove(this._clockTimer);
+            this._clockTimer = 0;
         }
         if (this._searching)
             this._lastQuery = this._entry.text || this._keptQuery || '';
@@ -960,6 +975,8 @@ var ClipWindow = class ClipWindow {
     // ---- actions -----------------------------------------------------------
 
     activateRow(row) {
+        if (row.entry.kind === 'expired')
+            return;
         this._applet.windowActivate(row.entry, row.colKey);
         this.close();
     }
@@ -1127,6 +1144,52 @@ var ClipWindow = class ClipWindow {
             this._dropActor.remove_style_class_name('wayclip-column-drop');
             this._dropActor = null;
         }
+    }
+
+    // ---- clocks ------------------------------------------------------------
+
+    // A small clock face for a sensitive entry: a ring, and inside it a
+    // sector that shrinks clockwise as the time runs out. Redrawn twice a
+    // second while the window is open.
+    addClock(sensitive) {
+        const area = new St.DrawingArea({ style_class: 'wayclip-clock', y_align: Clutter.ActorAlign.CENTER });
+        area.connect('repaint', () => {
+            const cr = area.get_context();
+            const [w, h] = area.get_surface_size();
+            const c = area.get_theme_node().get_foreground_color();
+            cr.setSourceRGBA(c.red / 255, c.green / 255, c.blue / 255, c.alpha / 255);
+            const scale = scaleFactor();
+            const cx = w / 2, cy = h / 2, r = Math.min(w, h) / 2 - scale;
+            cr.setLineWidth(1.2 * scale);
+            cr.arc(cx, cy, r, 0, 2 * Math.PI);
+            cr.stroke();
+            const left = Math.max(0, Math.min(1, (sensitive.expires - GLib.get_monotonic_time()) / sensitive.duration));
+            if (left > 0) {
+                cr.moveTo(cx, cy);
+                cr.arc(cx, cy, r - 2 * scale, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * left);
+                cr.closePath();
+                cr.fill();
+            }
+            cr.$dispose();
+        });
+        this._clocks.push(area);
+        area.connect('destroy', () => {
+            const i = this._clocks.indexOf(area);
+            if (i >= 0)
+                this._clocks.splice(i, 1);
+        });
+        if (!this._clockTimer) {
+            this._clockTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => {
+                if (!this.isOpen || this._clocks.length === 0) {
+                    this._clockTimer = 0;
+                    return GLib.SOURCE_REMOVE;
+                }
+                for (const a of this._clocks)
+                    a.queue_repaint();
+                return GLib.SOURCE_CONTINUE;
+            });
+        }
+        return area;
     }
 
     // ---- privacy -----------------------------------------------------------

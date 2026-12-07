@@ -25,12 +25,12 @@ režim soukromí (rozmazání, X), prohlížeč řeže dlouhé texty podle bajt�
 ## C. Citlivé údaje s automatickým zmizením
 
 Nastavení (nová sekce):
-- [ ] Přepínač „Automaticky mazat citlivé údaje“.
-- [ ] Doba do zmizení (výchozí 60 s).
-- [ ] Editor vzorů: seznam (zapnuto, název, regulární výraz), typ
+- [x] Přepínač „Automaticky mazat citlivé údaje“.
+- [x] Doba do zmizení (výchozí 60 s).
+- [x] Editor vzorů: seznam (zapnuto, název, regulární výraz), typ
       nastavení `list` v Cinnamonu. Neplatný výraz se přeskočí a zapíše
       do logu.
-- [ ] Výchozí vzory: GitHub (`ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`,
+- [x] Výchozí vzory: GitHub (`ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`,
       `github_pat_`), GitLab (`glpat-`), AWS přístupový klíč (`AKIA…`),
       Slack (`xox…-`), Stripe (`sk_live_`, `rk_live_`), Google API
       (`AIza…`), OpenAI (`sk-…`), Anthropic (`sk-ant-…`), npm (`npm_`),
@@ -39,19 +39,18 @@ Nastavení (nová sekce):
       Čísla karet zatím ne, bez kontroly Luhnem je moc falešných shod.
 
 Chování:
-- [ ] Položka, která odpovídá vzoru, se nikdy neukládá na disk.
-- [ ] V okně má u sebe hodiny: kruhová výseč, která ubývá (kreslená,
+- [x] Položka, která odpovídá vzoru, se nikdy neukládá na disk.
+- [x] V okně má u sebe hodiny: kruhová výseč, která ubývá (kreslená,
       v barvách ostatních ikon), aktualizace jen při otevřeném okně.
-- [ ] Po uplynutí doby se položka nahradí zástupcem „Odstraněno:
+- [x] Po uplynutí doby se položka nahradí zástupcem „Odstraněno:
       <název vzoru>“. Ten nejde vybrat, přetáhnout, prohlédnout ani
       najít hledáním. Zmizí, až vypadne přes limit délky historie.
       Na disk se neukládá.
-- [ ] Pokud schránka v tu chvíli pořád drží ten údaj, vyprázdní se
-      taky (jako to dělají správci hesel).
-      **Ověřit s Janem:** souhlas?
-- [ ] „Zachovat schránku po zavření aplikace“ takový údaj nikdy
+- [x] Pokud schránka v tu chvíli pořád drží ten údaj, vyprázdní se
+      taky (jako to dělají správci hesel). Odsouhlaseno.
+- [x] „Zachovat schránku po zavření aplikace“ takový údaj nikdy
       neobnoví.
-- [ ] Platí pro obě schránky i pro sloučený režim.
+- [x] Platí pro obě schránky i pro sloučený režim.
 
 ## D. Kopírování souborů
 
@@ -75,9 +74,10 @@ Chování:
       stejně.
 - [ ] Odebrání z oblíbených křížkem (a Ctrl+Z).
 - [ ] Limit podle nastavení délky historie schránky.
-- [ ] Ukládají se na disk vždy, i když je ukládání historie vypnuté
-      (jinak by po restartu zmizely). „Vymazat historii“ je nemaže.
-      **Ověřit s Janem:** souhlas?
+- [ ] Vlastní přepínač v nastavení. Když je zapnutý, oblíbené se
+      ukládají na disk vždy (i bez ukládání historie) a „Vymazat
+      historii“ je nemaže. U přepínače poznámka: nedávat do oblíbených
+      důvěrné údaje, ukládají se na disk.
 - [ ] Citlivé údaje (C) do oblíbených nejdou.
 - [ ] Klávesnice: Tab/šipky projdou i do oblíbených.
 - [ ] Hledání a režim soukromí platí i pro oblíbené.

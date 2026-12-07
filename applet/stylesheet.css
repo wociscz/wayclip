@@ -59,6 +59,10 @@
 .wayclip-row-box { spacing: 6px; }
 .wayclip-current-mark { color: #c5a07c; }
 .wayclip-other-mark { color: #c5a07c; }
+.wayclip-clock { color: #c5a07c; width: 14px; height: 14px; }
+.wayclip-row-expired { color: rgba(225, 225, 225, 0.45); font-style: italic; }
+.wayclip-row-expired:hover { background-color: transparent; }
+.wayclip-expired-icon { color: rgba(225, 225, 225, 0.45); }
 
 .wayclip-qr-button { border-radius: 4px; padding: 3px 4px; color: #c5a07c; }
 .wayclip-qr-button:hover { background-color: rgba(197, 160, 124, 0.30); color: #ffffff; }

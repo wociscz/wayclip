@@ -188,6 +188,10 @@ var HistoryStore = class HistoryStore {
 
             for (const k of ['clipboard', 'primary']) {
                 for (const e of state[k]) {
+                    // Sensitive entries and the notes of expired ones stay
+                    // in memory only.
+                    if (e.sensitive || e.kind === 'expired')
+                        continue;
                     if (e.kind === 'text') {
                         data[k].push({ kind: 'text', text: e.text, time: e.time });
                     } else {

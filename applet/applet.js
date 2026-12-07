@@ -90,9 +90,10 @@ function parseZbarXml(xml) {
 }
 
 // A history entry shares its payload (bytes are immutable) with its copies.
+// A sensitive entry and its copies share one deadline.
 function copyEntry(entry) {
-    const { kind, text, mime, bytes, width, height, qr, key } = entry;
-    return { kind, text, mime, bytes, width, height, qr, key };
+    const { kind, text, mime, bytes, width, height, qr, key, sensitive } = entry;
+    return { kind, text, mime, bytes, width, height, qr, key, sensitive };
 }
 
 class WayclipApplet extends Applet.IconApplet {
@@ -126,6 +127,11 @@ class WayclipApplet extends Applet.IconApplet {
                          'max-text-kb', 'max-image-mb', 'debug-log', 'zbar-available', 'blur-contents'])
             this.settings.bind(k, k.replace(/-/g, '_'));
         this.settings.bind('decode-qr', 'decode_qr', this._onQrAvailabilityChanged);
+        for (const k of ['expire-sensitive', 'expire-seconds', 'sensitive-patterns'])
+            this.settings.bind(k, k.replace(/-/g, '_'), this._onSensitiveChanged);
+        this._expiryTimer = 0;
+        this._expiredSeq = 0;
+        this._compilePatterns();
         this.settings.bind('hotkey-show', 'hotkey_show', this._bindHotkey);
         this.settings.bind('persist-history', 'persist_history', this._onPersistChanged);
         // A "custom" settings type (full-path widget in settings_widgets.py)
@@ -210,6 +216,10 @@ class WayclipApplet extends Applet.IconApplet {
             GLib.source_remove(this._restoreIdle);
             this._restoreIdle = 0;
         }
+        if (this._expiryTimer) {
+            GLib.source_remove(this._expiryTimer);
+            this._expiryTimer = 0;
+        }
         this._hist = { clipboard: [], primary: [] };
         this.menu.removeAll();
         this.settings.finalize();
@@ -254,6 +264,7 @@ class WayclipApplet extends Applet.IconApplet {
 
     // The history itself changed: redraw and save.
     _historyChanged() {
+        this._armExpiry();
         this._changed();
         if (this.persist_history && this._storeReady)
             this._store.scheduleSave();
@@ -293,6 +304,7 @@ class WayclipApplet extends Applet.IconApplet {
             }
         }
         this._storeReady = true;
+        this._markSensitive();    // stored before the patterns matched it
         this._trimHistory();    // also saves, which picks up the startup capture
     }
 
@@ -459,6 +471,9 @@ class WayclipApplet extends Applet.IconApplet {
         }
 
         entry = this._record(k, entry);
+        // Copied again: the time starts anew.
+        if (entry.sensitive)
+            entry.sensitive.expires = GLib.get_monotonic_time() + entry.sensitive.duration;
 
         if (k === 'clipboard' && !initial) {
             // Text is usually selected with the mouse before Ctrl+C: the copy
@@ -501,9 +516,10 @@ class WayclipApplet extends Applet.IconApplet {
 
         if (type !== CLIPBOARD || !this.restore_on_owner_loss || !lastKey)
             return;
-        // Only content that made it into the history (so never sensitive).
+        // Only content that made it into the history (so never what a
+        // password manager marked), and nothing that is about to expire.
         const entry = this._findEntry(lastKey);
-        if (!entry)
+        if (!entry || entry.sensitive)
             return;
 
         if (this._restoreIdle)
@@ -532,6 +548,7 @@ class WayclipApplet extends Applet.IconApplet {
         } else {
             stored = entry;
             stored.origin = k;
+            this._checkSensitive(stored);
             if (stored.kind === 'image' && stored.qr === null)
                 this._decodeQr(stored);
         }
@@ -648,6 +665,8 @@ class WayclipApplet extends Applet.IconApplet {
     // Only marks the entry as the active one; the order stays as the
     // entries arrived (it changes only by a drag to the other column).
     windowActivate(entry, colKey) {
+        if (entry.kind === 'expired')
+            return;
         if (colKey === 'merged') {
             this._setOwner(CLIPBOARD, entry);
             this._setOwner(PRIMARY, entry);
@@ -671,6 +690,8 @@ class WayclipApplet extends Applet.IconApplet {
     }
 
     windowTransfer(entry, fromKey, toKey) {
+        if (entry.kind === 'expired')
+            return;
         const stored = this._record(toKey, copyEntry(entry));
         if (this.drag_action === 'move') {
             const list = this._hist[fromKey];
@@ -706,6 +727,123 @@ class WayclipApplet extends Applet.IconApplet {
                 list.splice(Math.min(r.index, list.length), 0, r.entry);
         }
         this._trimHistory();
+    }
+
+    // ---- sensitive data --------------------------------------------------
+    //
+    // Text that matches one of the patterns gets a deadline. It is never
+    // saved, and when the time is up it is replaced by a note with the
+    // pattern's name; a selection still holding it is emptied.
+
+    _compilePatterns() {
+        this._patterns = [];
+        if (!this.expire_sensitive)
+            return;
+        for (const p of this.sensitive_patterns || []) {
+            if (!p || p.enabled === false || !p.pattern)
+                continue;
+            try {
+                this._patterns.push({ name: p.name || p.pattern, re: new RegExp(p.pattern, 'm') });
+            } catch (e) {
+                this._logError(`sensitive pattern "${p.name}" skipped: ${e.message}`);
+            }
+        }
+    }
+
+    _onSensitiveChanged() {
+        this._compilePatterns();
+        this._markSensitive();
+        this._historyChanged();
+    }
+
+    // Bring every entry in line with the current patterns: off, or no
+    // longer matching, makes an entry a normal one again.
+    _markSensitive() {
+        for (const k of ['clipboard', 'primary']) {
+            for (const e of this._hist[k]) {
+                if (e.kind !== 'text')
+                    continue;
+                if (e.sensitive && !this._sensitiveName(e.text))
+                    delete e.sensitive;
+                else
+                    this._checkSensitive(e);
+            }
+        }
+    }
+
+    _sensitiveName(text) {
+        const p = this._patterns.find(p => p.re.test(text));
+        return p ? p.name : null;
+    }
+
+    _checkSensitive(entry) {
+        if (entry.kind !== 'text' || entry.sensitive)
+            return;
+        const name = this._sensitiveName(entry.text);
+        if (!name)
+            return;
+        const duration = this.expire_seconds * 1000000;
+        entry.sensitive = { name, duration, expires: GLib.get_monotonic_time() + duration };
+        this._log(`sensitive (${name}), expires in ${this.expire_seconds} s`);
+    }
+
+    // One timer, for the nearest deadline.
+    _armExpiry() {
+        if (this._expiryTimer) {
+            GLib.source_remove(this._expiryTimer);
+            this._expiryTimer = 0;
+        }
+        let next = Infinity;
+        for (const k of ['clipboard', 'primary']) {
+            for (const e of this._hist[k]) {
+                if (e.sensitive)
+                    next = Math.min(next, e.sensitive.expires);
+            }
+        }
+        if (next === Infinity || this._destroyed)
+            return;
+        const ms = Math.max(0, Math.ceil((next - GLib.get_monotonic_time()) / 1000));
+        this._expiryTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+            this._expiryTimer = 0;
+            this._expire();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _expire() {
+        const now = GLib.get_monotonic_time();
+        let changed = false;
+        for (const k of ['clipboard', 'primary']) {
+            const list = this._hist[k];
+            for (let i = 0; i < list.length; i++) {
+                const e = list[i];
+                if (!e.sensitive || e.sensitive.expires > now)
+                    continue;
+                list[i] = { kind: 'expired', name: e.sensitive.name, key: `x:${++this._expiredSeq}`,
+                            origin: k, time: e.time };
+                this._clearIfHolding(e);
+                this._log(`${k}: sensitive entry (${e.sensitive.name}) expired`);
+                changed = true;
+            }
+        }
+        if (changed)
+            this._historyChanged();
+        else
+            this._armExpiry();
+    }
+
+    // Empty a selection that still holds the expired content.
+    _clearIfHolding(entry) {
+        for (const type of [CLIPBOARD, PRIMARY]) {
+            const k = keyOf(type);
+            if (this._current[k] !== entry.key)
+                continue;
+            const source = Meta.SelectionSourceMemory.new(TEXT_OUT_MIME, new GLib.Bytes(new Uint8Array(0)));
+            this._ownSource[k] = source;
+            this._selection.set_owner(type, source);
+            this._current[k] = null;
+            this._log(`${k}: emptied, it held expired sensitive content`);
+        }
     }
 
     // ---- QR codes --------------------------------------------------------

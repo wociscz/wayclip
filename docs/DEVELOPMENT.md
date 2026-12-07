@@ -120,6 +120,20 @@ are covered as well.
   next motion, then `sync_hover()`).
   With animations off the eases end at once, so the row is destroyed in an
   idle, never inside the click handler of its own ✕ button.
+- **Sensitive data.** A text entry that matches an enabled pattern
+  (`sensitive-patterns`, a Cinnamon `list` setting, compiled with the `m`
+  flag, an invalid one is logged and skipped) gets
+  `entry.sensitive = { name, duration, expires }` (monotonic time). New
+  entries are checked in `_record()`, stored ones after loading, all of them
+  again when the settings change (off or no longer matching makes an entry
+  normal again). A new copy of the same content starts the time anew, a drag
+  to the other column shares the deadline (`copyEntry`). One timer runs for
+  the nearest deadline. When it fires, the entry is replaced in its list by
+  `{ kind: 'expired', name }`, and a selection still holding it gets an empty
+  `SelectionSourceMemory`. The store skips both kinds, and the owner-loss
+  restore never offers a sensitive entry. In the window a sensitive row has a
+  clock (`St.DrawingArea`, redrawn every 500 ms while open). A note row
+  cannot be set, dragged, viewed or found, only deleted.
 - **Undo.** `windowDelete()` returns what it removed and from which list
   position, `windowRestore()` puts it back (skipped if the same content
   arrived again meanwhile). The window keeps these on a stack until it

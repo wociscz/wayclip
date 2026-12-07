@@ -66,6 +66,9 @@ native Wayland and XWayland applications alike.
   nothing runs while nothing happens.
 - **Keyboard friendly.** Open it with **Ctrl+Alt+H** (configurable) and use it
   without a mouse.
+- **Deletes tokens and keys by itself.** Text that looks like an API token or
+  a private key is never saved and disappears after a minute, from the history
+  and from the clipboard. The patterns can be edited in the settings.
 - **Privacy mode.** For screen sharing and streaming, the window can open with
   all contents blurred. X shows them.
 - **English and Czech.**
@@ -159,6 +162,7 @@ in `~/.local`.
 | Store images | on |
 | Detect QR/bar codes (shown when `zbarimg` is installed) | on |
 | Do not store content from password managers | on |
+| Delete sensitive data automatically, after | on, 60 seconds |
 | Keep the clipboard when an application closes | on |
 | History length: clipboard / mouse selection | 50 / 15 items |
 | Maximum text / image size | 1024 KiB / 5 MiB |
@@ -174,6 +178,12 @@ in `~/.local`.
 - The history stays on your computer. Saved files are readable by you only
   (folder `0700`, files `0600`). Switching *Save the history to disk* off
   deletes them.
+- Text that matches one of the sensitive patterns (API tokens of GitHub,
+  GitLab, AWS, Slack, Stripe, Google, OpenAI, Anthropic, npm and PyPI, JSON
+  Web Tokens, private keys) is never written to disk. After the set time it is
+  deleted from the history and from the clipboard, and a note with the
+  pattern's name stays in its place until it drops out of the history. The
+  patterns are JavaScript regular expressions and can be edited.
 - Content that password managers mark as secret is never stored. Applications
   that do not mark their secrets cannot be told apart from normal copies, so
   switch persistence off if that matters to you.

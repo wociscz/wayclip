@@ -23,6 +23,7 @@ protocol, which Cinnamon's compositor does not provide.)
 - Keeps the clipboard when the source application closes.
 - Content marked as secret by password managers is never stored.
 - Ctrl+Alt+H opens the window. It works with arrows, Tab, Enter, Delete, Q, V and Esc. K searches. X shows or hides the contents. Ctrl+Z brings back a deleted entry.
+- API tokens and private keys are never saved and disappear from the history and the clipboard after a minute. The patterns can be edited.
 - English and Czech.
 
 Requires Cinnamon 6.8 in a Wayland session.
