@@ -7,18 +7,18 @@ režim soukromí (rozmazání, X), prohlížeč řeže dlouhé texty podle bajt�
 
 ## A. Vrácení smazání (Ctrl+Z)
 
-- [ ] Ctrl+Z vrátí naposledy smazanou položku na její původní místo
+- [x] Ctrl+Z vrátí naposledy smazanou položku na její původní místo
       a do původního sloupce (opakovaně, víc kroků zpět).
-- [ ] Paměť smazaných platí jen do zavření okna, na disk nic.
-- [ ] Vrácená položka se objeví animací (opak mazání).
-- [ ] Ctrl+Z i při hledání (v poli hledání jinak nic nedělá).
-- [ ] Nápověda v hlavičce, README, DEVELOPMENT.md.
+- [x] Paměť smazaných platí jen do zavření okna, na disk nic.
+- [x] Vrácená položka se objeví animací (opak mazání).
+- [x] Ctrl+Z i při hledání (v poli hledání jinak nic nedělá).
+- [x] Nápověda v hlavičce, README, DEVELOPMENT.md.
 
 ## B. Posun seznamu a sloučený režim
 
-- [ ] Překreslení seznamu (nová kopie při otevřeném okně, přetažení,
+- [x] Překreslení seznamu (nová kopie při otevřeném okně, přetažení,
       Q) zachová posun každého sloupce, nesmí odskočit nahoru.
-- [ ] Otestovat sloučený režim: mazání, Ctrl+Z, hledání, soukromí,
+- [x] Otestovat sloučený režim: mazání, Ctrl+Z, hledání, soukromí,
       prohlížeč, QR. Bez přepnutí uživatelova nastavení natrvalo
       (vrátit po testu).
 

@@ -90,6 +90,7 @@ Open the window with **Ctrl+Alt+H** or from the panel icon → *Show clipboards*
 | Search, show everything again | – | K and type, Esc |
 | Show or hide the contents (privacy mode) | eye in the top right corner | X (F2 while searching) |
 | Delete an entry | ✕ | Delete / Backspace (Delete only, while searching) |
+| Bring back what you deleted | – | Ctrl+Z (until the window closes) |
 | Close | click outside | Esc |
 | Settings | gear in the top right corner | – |
 

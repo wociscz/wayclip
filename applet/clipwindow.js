@@ -716,6 +716,8 @@ var ClipWindow = class ClipWindow {
                                   monitor.y + Math.round((monitor.height - height) / 2));
 
         this._focus = { col: 0, row: 0 };
+        // Deleted entries, for Ctrl+Z while the window is open.
+        this._undo = [];
         // Privacy mode: every opening starts hidden, a shown state never
         // carries over.
         this.contentsHidden = !!this._applet.blur_contents;
@@ -756,8 +758,8 @@ var ClipWindow = class ClipWindow {
     // synchronously, because this may run inside a DND or click handler of a
     // row that the redraw destroys.
     refresh() {
-        // A delete from this window removes its row itself.
-        if (!this.isOpen || this._refreshId || this._deleting)
+        // A delete or undo from this window changes its rows itself.
+        if (!this.isOpen || this._refreshId || this._localChange)
             return;
         // During a drag (or its snap-back animation) or while a deleted row
         // goes away, wait with a plain timer; an idle re-armed at default
@@ -803,6 +805,13 @@ var ClipWindow = class ClipWindow {
         this._model = model;
         this._selected = null;
         this._forcedHover = null;
+        // Where each list was scrolled to, unless the change wants the top.
+        const scrolled = new Map();
+        if (!this._scrollToTop) {
+            for (const c of this._columns || [])
+                scrolled.set(c.key, c.scroll.get_vscroll_bar().get_adjustment().value);
+        }
+        this._scrollToTop = false;
         if (this._top)
             this._top.destroy();
         if (this._columnsBox)
@@ -848,6 +857,10 @@ var ClipWindow = class ClipWindow {
 
         for (const col of model.columns)
             columnsBox.add_child(this._buildColumn(col));
+        for (const column of this._columns) {
+            if (scrolled.get(column.key) > 0)
+                this._keepScroll(column, scrolled.get(column.key));
+        }
 
         if (this._searching)
             this._applySearch(false);
@@ -857,12 +870,31 @@ var ClipWindow = class ClipWindow {
         this._focusRow(this._focus.col, this._focus.row, false);
     }
 
+    // Scroll a new list to where the old one was. Not when its adjustment
+    // first changes: the layout pass sets the old value again afterwards.
+    // Before the first paint after the layout instead, so that no frame
+    // shows the list at the top.
+    _keepScroll(column, value) {
+        const adj = column.scroll.get_vscroll_bar().get_adjustment();
+        let tries = 0;
+        const id = global.stage.connect('before-paint', () => {
+            const ready = adj.page_size > 0;
+            if (ready || ++tries > 10 || !this.isOpen)
+                global.stage.disconnect(id);
+            if (ready && this.isOpen && column.scroll.mapped)
+                adj.value = Math.max(adj.lower, Math.min(value, adj.upper - adj.page_size));
+        });
+    }
+
     _updateHints() {
         const model = this._model;
         let hints;
         if (this._searching) {
             hints = [_('Enter: set and close'), _('F3: show in full'), _('Del: delete'),
-                this.contentsHidden ? _('F2: show contents') : _('F2: hide contents'), _('Esc: show all')];
+                this.contentsHidden ? _('F2: show contents') : _('F2: hide contents')];
+            if (this._undo.length > 0)
+                hints.push(_('Ctrl+Z: undo'));
+            hints.push(_('Esc: show all'));
         } else {
             hints = [_('Click: set and close')];
             if (!model.merged)
@@ -870,7 +902,10 @@ var ClipWindow = class ClipWindow {
             if (model.columns[0].qrEnabled)
                 hints.push(_('Q: add codes from the image'));
             hints.push(_('V: show in full'), _('K: search'), _('Del: delete'),
-                this.contentsHidden ? _('X: show contents') : _('X: hide contents'), _('Esc: close'));
+                this.contentsHidden ? _('X: show contents') : _('X: hide contents'));
+            if (this._undo.length > 0)
+                hints.push(_('Ctrl+Z: undo'));
+            hints.push(_('Esc: close'));
         }
         this._hints.text = hints.join(' · ');
     }
@@ -910,7 +945,7 @@ var ClipWindow = class ClipWindow {
         list.add_child(empty);
         list.add_child(noMatch);
 
-        const column = { key: col.key, actor, scroll, rows, empty, noMatch };
+        const column = { key: col.key, actor, scroll, list, rows, empty, noMatch };
         this._updateEmpty(column);
         this._columns.push(column);
         return actor;
@@ -941,12 +976,16 @@ var ClipWindow = class ClipWindow {
         const index = this._shownRows(c).indexOf(row);
 
         row.removing = true;
-        this._deleting = true;
+        this._localChange = true;
         try {
-            this._applet.windowDelete(row.entry, row.colKey);
+            const removed = this._applet.windowDelete(row.entry, row.colKey);
+            if (removed.length > 0)
+                this._undo.push({ removed, colKey: row.colKey, key: row.entry.key });
         } finally {
-            this._deleting = false;
+            this._localChange = false;
         }
+        if (this._undo.length === 1)
+            this._updateHints();
 
         // The keyboard position stays on the same entry, or moves to the
         // one that takes the place of the deleted one.
@@ -994,11 +1033,73 @@ var ClipWindow = class ClipWindow {
         });
     }
 
+    // Ctrl+Z: the last deleted entry comes back to its place. Its row is
+    // inserted there and grows in, again without a redraw of the lists.
+    undoDelete() {
+        const item = this._undo.pop();
+        if (!item)
+            return;
+        if (this._undo.length === 0)
+            this._updateHints();
+        this._localChange = true;
+        try {
+            this._applet.windowRestore(item.removed);
+        } finally {
+            this._localChange = false;
+        }
+        const model = this._applet.getWindowModel();
+        const c = this._columns.findIndex(col => col.key === item.colKey);
+        const col = model.columns.find(m => m.key === item.colKey);
+        const pos = col ? col.entries.findIndex(e => e.key === item.key) : -1;
+        // The layout changed meanwhile, or the entry did not come back
+        // (trimmed, or there again already): redraw instead.
+        if (c < 0 || pos < 0 || model.merged !== this.merged) {
+            this.refresh();
+            return;
+        }
+        const column = this._columns[c];
+        const later = new Set(col.entries.slice(pos + 1).map(e => e.key));
+        const next = column.rows.find(r => !r.removing && later.has(r.entry.key));
+        const row = new Row(this, col, col.entries[pos]);
+        if (next) {
+            column.list.insert_child_below(row.actor, next.actor);
+            column.rows.splice(column.rows.indexOf(next), 0, row);
+        } else {
+            column.list.insert_child_below(row.actor, column.empty);
+            column.rows.push(row);
+        }
+        row.actor.visible = row.setSearch(this._query);
+        this._updateEmpty(column);
+        const index = this._shownRows(c).indexOf(row);
+        if (index < 0)
+            return;
+        this._focusRow(c, index, false);
+
+        const actor = row.actor;
+        const [, height] = actor.get_preferred_height(column.list.width);
+        actor.opacity = 0;
+        actor.clip_to_allocation = true;
+        actor.height = 0;
+        this._afterLayout(actor, () => this._scrollTo(column.scroll, actor));
+        actor.ease({
+            height,
+            duration: COLLAPSE_MS,
+            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            onStopped: () => {
+                actor.height = -1;
+                actor.clip_to_allocation = false;
+                actor.ease({ opacity: 255, duration: FADE_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
+                this._scrollTo(column.scroll, actor);
+            },
+        });
+    }
+
     // The codes go on top of the row's own column; the window stays open.
     addCodes(row) {
         if (!row.hasCodes)
             return;
         this._focus.row = 0;
+        this._scrollToTop = true;
         this._applet.windowAddCodes(row.entry, row.colKey);
         this.refresh();
     }
@@ -1008,6 +1109,7 @@ var ClipWindow = class ClipWindow {
         const idx = this._columns.findIndex(c => c.key === toKey);
         if (idx >= 0)
             this._focus = { col: idx, row: 0 };
+        this._scrollToTop = true;
         this._applet.windowTransfer(row.entry, row.colKey, toKey);
         this.refresh();
     }
@@ -1566,6 +1668,11 @@ var ClipWindow = class ClipWindow {
             return this._viewerKey(event);
 
         const sym = event.get_key_symbol();
+        if ((sym === Clutter.KEY_z || sym === Clutter.KEY_Z) &&
+            (event.get_state() & Clutter.ModifierType.CONTROL_MASK)) {
+            this.undoDelete();
+            return Clutter.EVENT_STOP;
+        }
         if (this._moveKey(sym)) {
             this._keyboardMoved = true;
             return Clutter.EVENT_STOP;

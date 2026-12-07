@@ -683,15 +683,29 @@ class WayclipApplet extends Applet.IconApplet {
         this._log(`window: ${this.drag_action} ${fromKey} -> ${toKey}`);
     }
 
+    // Returns what was removed and where, for windowRestore().
     windowDelete(entry, colKey) {
+        const removed = [];
         for (const k of colKey === 'merged' ? ['clipboard', 'primary'] : [colKey]) {
             const list = this._hist[k];
             for (let i = list.length - 1; i >= 0; i--) {
                 if (list[i].key === entry.key)
-                    list.splice(i, 1);
+                    removed.push({ k, index: i, entry: list.splice(i, 1)[0] });
             }
         }
         this._historyChanged();
+        return removed;
+    }
+
+    // Undo a windowDelete(): the entries go back where they were, unless the
+    // same content has arrived again meanwhile.
+    windowRestore(removed) {
+        for (const r of [...removed].sort((a, b) => a.index - b.index)) {
+            const list = this._hist[r.k];
+            if (!list.some(e => e.key === r.entry.key))
+                list.splice(Math.min(r.index, list.length), 0, r.entry);
+        }
+        this._trimHistory();
     }
 
     // ---- QR codes --------------------------------------------------------

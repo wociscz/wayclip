@@ -120,6 +120,17 @@ are covered as well.
   next motion, then `sync_hover()`).
   With animations off the eases end at once, so the row is destroyed in an
   idle, never inside the click handler of its own ✕ button.
+- **Undo.** `windowDelete()` returns what it removed and from which list
+  position, `windowRestore()` puts it back (skipped if the same content
+  arrived again meanwhile). The window keeps these on a stack until it
+  closes. Ctrl+Z inserts the row at its place and lets it grow in, again
+  without a redraw.
+- **Scroll position.** A redraw (a new capture while the window is open)
+  builds new lists. Each one is scrolled to where the old one was in the
+  stage's `before-paint` of the first frame after the layout: the
+  adjustment's own `changed` is too early, because the layout pass sets the
+  old value again right after it. A drag to the other column and Q still
+  start at the top, where the new entry is.
 - **Privacy mode** blurs the content actors: each row label and thumbnail,
   the drag actor, the viewer's scroll view (not its text, which can be taller
   than a texture) and the image in the viewer. The blur is a `ShaderEffect`
