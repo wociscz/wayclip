@@ -60,6 +60,10 @@ const FADE_MS = 120;
 const COLLAPSE_MS = 160;
 // A dropped entry glides into its place.
 const DROP_MS = 200;
+// The space under each row. A margin of the row, not the spacing of the
+// list: a row that shrinks away takes its space with it, so nothing jumps
+// when it is finally removed.
+const ROW_GAP = 2;
 // The favorites tab, and how fast the panel slides out and how long it
 // waits before it slides back.
 const FAV_TAB_WIDTH = 28;
@@ -432,6 +436,7 @@ class Row {
             x_fill: true,
         });
         this.actor._delegate = this;
+        this.actor.margin_bottom = ROW_GAP;
 
         const box = new St.BoxLayout({ style_class: 'wayclip-row-box', x_expand: true });
         this.actor.set_child(box);
@@ -1400,6 +1405,7 @@ var ClipWindow = class ClipWindow {
                 actor.height = actor.height;
                 actor.ease({
                     height: 0,
+                    margin_bottom: 0,
                     duration: COLLAPSE_MS,
                     mode: Clutter.AnimationMode.EASE_OUT_QUAD,
                     onStopped: finish,
@@ -1453,6 +1459,7 @@ var ClipWindow = class ClipWindow {
             this._favoritesFollowKeys();
 
         const actor = row.actor;
+        actor.margin_bottom = 0;
         const [, height] = actor.get_preferred_height(column.list.width);
         actor.opacity = 0;
         actor.clip_to_allocation = true;
@@ -1460,6 +1467,7 @@ var ClipWindow = class ClipWindow {
         this._afterLayout(actor, () => this._scrollTo(column.scroll, actor));
         actor.ease({
             height,
+            margin_bottom: ROW_GAP,
             duration: COLLAPSE_MS,
             mode: Clutter.AnimationMode.EASE_OUT_QUAD,
             onStopped: () => {
@@ -1521,7 +1529,7 @@ var ClipWindow = class ClipWindow {
         actor.reactive = false;
         actor.clip_to_allocation = true;
         actor.height = actor.height;
-        actor.ease({ height: 0, opacity: 0, duration: DROP_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
+        actor.ease({ height: 0, margin_bottom: 0, opacity: 0, duration: DROP_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
     }
 
     // Move the drag actor into the gap. The gap may move meanwhile (rows
@@ -1634,7 +1642,8 @@ var ClipWindow = class ClipWindow {
         const height = Math.max(24, box.y2 - box.y1);
         const actor = new St.Widget({ style_class: 'wayclip-drop-gap', x_expand: true, height: 0, opacity: 0 });
         column.list.insert_child_below(actor, next ? next.actor : column.empty);
-        actor.ease({ height, opacity: 255, duration: COLLAPSE_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
+        actor.ease({ height, margin_bottom: ROW_GAP, opacity: 255, duration: COLLAPSE_MS,
+                     mode: Clutter.AnimationMode.EASE_OUT_QUAD });
         this._gap = { column, actor, index, before: after ? after.entry.key : null };
     }
 
@@ -1654,6 +1663,7 @@ var ClipWindow = class ClipWindow {
         });
         actor.ease({
             height: 0,
+            margin_bottom: 0,
             opacity: 0,
             duration: COLLAPSE_MS,
             mode: Clutter.AnimationMode.EASE_OUT_QUAD,
@@ -1671,7 +1681,7 @@ var ClipWindow = class ClipWindow {
         const [ok, , y] = column.list.transform_stage_point(0, stageY);
         if (!ok)
             return 0;
-        const spacing = column.list.get_theme_node().get_length('spacing');
+        const spacing = ROW_GAP;
         let top = 0;
         for (let i = 0; i < rows.length; i++) {
             const box = rows[i].actor.get_allocation_box();

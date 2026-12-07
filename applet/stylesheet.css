@@ -41,7 +41,7 @@
 .wayclip-column-title { font-weight: bold; }
 .wayclip-column-sub { font-size: 0.85em; color: rgba(225, 225, 225, 0.55); padding: 0 6px 6px 6px; }
 
-.wayclip-list { spacing: 2px; }
+.wayclip-list { spacing: 0; }    /* rows carry their own space below (ROW_GAP) */
 .wayclip-scroll StScrollBar { padding: 2px; }
 
 .wayclip-row {

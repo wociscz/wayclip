@@ -104,6 +104,8 @@ Chování:
       Řádky jí animovaně udělají místo, u okraje seznam roluje.
 - [x] Přetažením jde řadit oblíbené i sloupce schránek (i sloučený).
 - [x] Puštěná položka plynule dojede na místo, pak se seznam překreslí.
+- [x] Po dosednutí se už nic nedorovnává (mezera pod řádkem se smrští
+      s ním, i při mazání).
 - [x] Bez fajfky u aktuální položky, stačí podbarvení. Text taženého
       prvku dojede přesně na text řádku.
 - [x] Přetažení z oblíbených i do nich okno nezavře. Oblíbená

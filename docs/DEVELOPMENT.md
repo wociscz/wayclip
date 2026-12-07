@@ -98,6 +98,10 @@ are covered as well.
   the rows the entry leaves (its old place, the source column when it
   moves, the same content in the target) shrink meanwhile. Only then the
   lists are redrawn, and every row is already where the redraw puts it.
+  For that the space under a row is its own `margin_bottom`, not the list's
+  spacing: a row shrinking to height 0 would keep the spacing until it is
+  removed, and the rows below would jump by it. The margin shrinks with the
+  row (also when deleting, and grows back with Ctrl+Z).
   Other redraws wait until then. Within one column only the order changes,
   no selection is set. Thumbnails are cached by the image bytes, which
   copies share, so a copied image does not blink while it decodes.
