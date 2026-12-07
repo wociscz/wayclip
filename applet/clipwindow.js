@@ -40,9 +40,9 @@ function _(str) {
 
 const PREVIEW_CHARS = 120;
 const THUMB_SIZE = 48;
-// The viewer lays text out synchronously in the Cinnamon process: show at
-// most this much of a large entry.
-const VIEW_CHARS = 100000;
+// Clutter.Text holds at most 65 534 bytes of UTF-8 and cuts off the rest:
+// the viewer shows a part of a longer text.
+const VIEW_BYTES = 65000;
 const SCROLL_STEP = 40;
 // Removing a row: fade out, then close the gap.
 const FADE_MS = 120;
@@ -163,11 +163,42 @@ function markMatches(text, fm, q, limit = Infinity) {
 
 function utf8Length(s) {
     let n = 0;
-    for (const ch of s) {
-        const cp = ch.codePointAt(0);
-        n += cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
-    }
+    for (const ch of s)
+        n += utf8Size(ch.codePointAt(0));
     return n;
+}
+
+function utf8Size(cp) {
+    return cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
+}
+
+// The end index of the longest part of text from start that takes at most
+// maxBytes in UTF-8.
+function bytesEnd(text, start, maxBytes) {
+    let i = start, bytes = 0;
+    while (i < text.length) {
+        const cp = text.codePointAt(i);
+        bytes += utf8Size(cp);
+        if (bytes > maxBytes)
+            break;
+        i += cp > 0xffff ? 2 : 1;
+    }
+    return i;
+}
+
+// The start index of the longest part of text up to end that takes at most
+// maxBytes in UTF-8.
+function bytesStart(text, end, maxBytes) {
+    let i = end, bytes = 0;
+    while (i > 0) {
+        const pair = i > 1 && /[\udc00-\udfff]/.test(text[i - 1]) && /[\ud800-\udbff]/.test(text[i - 2]);
+        const cp = text.codePointAt(pair ? i - 2 : i - 1);
+        bytes += utf8Size(cp);
+        if (bytes > maxBytes)
+            break;
+        i -= pair ? 2 : 1;
+    }
+    return i;
 }
 
 function codePoints(s) {
@@ -600,9 +631,10 @@ var ClipWindow = class ClipWindow {
 
         this._focus = { col: 0, row: 0 };
         this._selected = null;
-        // Until the mouse moves, Del keeps to the keyboard position: the
-        // pointer may just rest where the window happened to open.
-        this._keyboardMoved = true;
+        this._forcedHover = null;
+        // Del takes the row under the pointer (which shows as hovered from
+        // the start) until an arrow key moves the keyboard position.
+        this._keyboardMoved = false;
         this._searching = false;
         this._top = null;
         this._columnsBox = null;
@@ -680,6 +712,7 @@ var ClipWindow = class ClipWindow {
         this.dragMoves = model.dragMoves;
         this._model = model;
         this._selected = null;
+        this._forcedHover = null;
         if (this._top)
             this._top.destroy();
         if (this._columnsBox)
@@ -830,13 +863,18 @@ var ClipWindow = class ClipWindow {
         actor.connect('destroy', () => {
             gone = true;
         });
-        const finish = () => {
+        // In an idle: with animations off the eases end at once, inside the
+        // click handler of the row's own ✕ button.
+        const finish = () => GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
             const i = column.rows.indexOf(row);
             if (i >= 0)
                 column.rows.splice(i, 1);
-            if (!gone)
+            if (!gone) {
                 actor.destroy();
-        };
+                this._afterLayout(column.actor, () => this._hoverAtPointer());
+            }
+            return GLib.SOURCE_REMOVE;
+        });
         actor.ease({
             opacity: 0,
             duration: FADE_MS,
@@ -1026,9 +1064,9 @@ var ClipWindow = class ClipWindow {
             box.add_child(label(_('Showing characters %s to %s of %s.')
                 .format((shown.start + 1).toLocaleString(), (shown.start + shown.text.length).toLocaleString(),
                     text.length.toLocaleString()), 'wayclip-viewer-note'));
-        } else if (text.length > VIEW_CHARS) {
+        } else if (shown.text.length < text.length) {
             box.add_child(label(_('Showing the first %s of %s characters.')
-                .format(VIEW_CHARS.toLocaleString(), text.length.toLocaleString()), 'wayclip-viewer-note'));
+                .format(shown.text.length.toLocaleString(), text.length.toLocaleString()), 'wayclip-viewer-note'));
         }
 
         const scroll = new St.ScrollView({
@@ -1085,9 +1123,9 @@ var ClipWindow = class ClipWindow {
     _viewerText(entry) {
         const text = entry.text;
         const q = this._query;
-        if (text.length <= VIEW_CHARS || !q)
-            return { text: text.slice(0, VIEW_CHARS), start: 0, fm: null };
-        const head = text.slice(0, VIEW_CHARS);
+        const head = text.slice(0, bytesEnd(text, 0, VIEW_BYTES));
+        if (head.length === text.length || !q)
+            return { text: head, start: 0, fm: null };
         const fm = foldMapped(head);
         const at = foldedText(entry).indexOf(q);
         if (at < 0 || fm.text.includes(q))
@@ -1099,11 +1137,18 @@ var ClipWindow = class ClipWindow {
         for (let tries = 0; tries < 20 && start < text.length; tries++) {
             if (start > 0 && /[\udc00-\udfff]/.test(text[start]))
                 start++;
-            const part = text.slice(start, start + VIEW_CHARS);
+            const end = bytesEnd(text, start, VIEW_BYTES);
+            const part = text.slice(start, end);
             const pfm = foldMapped(part);
-            if (pfm.text.includes(q))
-                return { text: part, start, fm: pfm };
-            start += VIEW_CHARS - margin;
+            if (pfm.text.includes(q)) {
+                if (end < text.length)
+                    return { text: part, start, fm: pfm };
+                // Near the end: show as much of the end as fits.
+                const last = bytesStart(text, text.length, VIEW_BYTES);
+                const tail = text.slice(last);
+                return { text: tail, start: last, fm: foldMapped(tail) };
+            }
+            start = Math.max(start + 1, end - margin);
         }
         return { text: head, start: 0, fm };
     }
@@ -1304,6 +1349,16 @@ var ClipWindow = class ClipWindow {
         return column.rows.slice(i + 1).find(r => r.shown) || null;
     }
 
+    // Clutter updates the hover only when the pointer moves: show the row
+    // that slid under a resting pointer as hovered, until the next motion.
+    _hoverAtPointer() {
+        const row = this._rowAtPointer();
+        if (!row || row.actor.hover)
+            return;
+        row.actor.hover = true;
+        this._forcedHover = row;
+    }
+
     // Del: the row under the mouse, unless the keyboard moved since the
     // mouse did; otherwise the keyboard position (the first row at first).
     _deleteTarget() {
@@ -1359,6 +1414,10 @@ var ClipWindow = class ClipWindow {
         const type = event.type();
         if (type === Clutter.EventType.MOTION) {
             this._keyboardMoved = false;
+            if (this._forcedHover) {
+                this._forcedHover.actor.sync_hover();
+                this._forcedHover = null;
+            }
             return Clutter.EVENT_PROPAGATE;
         }
         if (type !== Clutter.EventType.KEY_PRESS)

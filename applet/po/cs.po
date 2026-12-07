@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: wayclip@woc.is\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-07 10:03+0100\n"
+"POT-Creation-Date: 2026-12-07 10:12+0100\n"
 "PO-Revision-Date: 2026-12-06 19:30+0100\n"
 "Last-Translator: woc.is\n"
 "Language-Team: Czech\n"
@@ -73,103 +73,103 @@ msgstr "Wayclip – historie schránky"
 msgid "Wayclip – tracking off"
 msgstr "Wayclip – sledování vypnuto"
 
-#: clipwindow.js:318 clipwindow.js:1120
+#: clipwindow.js:349 clipwindow.js:1165
 #, javascript-format
 msgid "Image %d×%d"
 msgstr "Obrázek %d×%d"
 
-#: clipwindow.js:318 clipwindow.js:1129
+#: clipwindow.js:349 clipwindow.js:1174
 msgid "Image"
 msgstr "Obrázek"
 
-#: clipwindow.js:665
+#: clipwindow.js:697
 msgid "Type to search"
 msgstr "Zadejte hledaný text"
 
-#: clipwindow.js:735 clipwindow.js:987
+#: clipwindow.js:768 clipwindow.js:1025
 msgid "Enter: set and close"
 msgstr "Enter: nastavit obsah schránky a zavřít"
 
-#: clipwindow.js:735
+#: clipwindow.js:768
 msgid "F3: show in full"
 msgstr "F3: zobrazit celé"
 
-#: clipwindow.js:735 clipwindow.js:742
+#: clipwindow.js:768 clipwindow.js:775
 msgid "Del: delete"
 msgstr "Del: smazat"
 
-#: clipwindow.js:735
+#: clipwindow.js:768
 msgid "Esc: show all"
 msgstr "Esc: zobrazit vše"
 
-#: clipwindow.js:737
+#: clipwindow.js:770
 msgid "Click: set and close"
 msgstr "Kliknutí: nastavit obsah schránky a zavřít"
 
-#: clipwindow.js:739
+#: clipwindow.js:772
 msgid "Drag: move to the other clipboard"
 msgstr "Přetažení: přesunout do druhé schránky"
 
-#: clipwindow.js:739
+#: clipwindow.js:772
 msgid "Drag: copy to the other clipboard"
 msgstr "Přetažení: zkopírovat do druhé schránky"
 
-#: clipwindow.js:741
+#: clipwindow.js:774
 msgid "Q: add codes from the image"
 msgstr "Q: přidat text z kódů v obrázku"
 
-#: clipwindow.js:742
+#: clipwindow.js:775
 msgid "V: show in full"
 msgstr "V: zobrazit celé"
 
-#: clipwindow.js:742
+#: clipwindow.js:775
 msgid "K: search"
 msgstr "K: hledat"
 
-#: clipwindow.js:742
+#: clipwindow.js:775
 msgid "Esc: close"
 msgstr "Esc: zavřít"
 
-#: clipwindow.js:757
+#: clipwindow.js:790
 #, javascript-format
 msgid "%s · tracking off"
 msgstr "%s · sledování vypnuto"
 
-#: clipwindow.js:777
+#: clipwindow.js:810
 msgid "Nothing yet"
 msgstr "Zatím nic"
 
-#: clipwindow.js:777
+#: clipwindow.js:810
 msgid "Empty"
 msgstr "Prázdná schránka"
 
-#: clipwindow.js:778
+#: clipwindow.js:811
 msgid "No matches"
 msgstr "Nic nenalezeno"
 
-#: clipwindow.js:984
+#: clipwindow.js:1022
 msgid "Whole text"
 msgstr "Celý text"
 
-#: clipwindow.js:987
+#: clipwindow.js:1025
 msgid "Esc: back"
 msgstr "Esc: zpět"
 
-#: clipwindow.js:993
+#: clipwindow.js:1031
 msgid "Set and close"
 msgstr "Nastavit a zavřít"
 
-#: clipwindow.js:1026
+#: clipwindow.js:1064
 #, javascript-format
 msgid "Showing characters %s to %s of %s."
 msgstr "Zobrazeny znaky %s až %s z celkového počtu %s."
 
-#: clipwindow.js:1030
+#: clipwindow.js:1068
 #, javascript-format
 msgid "Showing the first %s of %s characters."
 msgstr "Zobrazeno prvních %s z %s znaků."
 
-#: clipwindow.js:1125
+#: clipwindow.js:1170
 msgid "Scaled down to fit the screen."
 msgstr "Zmenšeno, aby se vešlo na obrazovku."
 

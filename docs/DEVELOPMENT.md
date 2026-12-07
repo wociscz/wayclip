@@ -104,8 +104,9 @@ are covered as well.
   the column width. The ellipsis check runs in an idle after allocation:
   changing actors inside the layout pass makes Clutter warn. The eye keeps
   its space when hidden (opacity), so the label width does not depend on it.
-  The viewer is a child of the backdrop, so list redraws keep it, and it
-  shows at most 100 000 characters, because the layout runs synchronously in
+  The viewer is a child of the backdrop, so list redraws keep it. It shows
+  at most 65 000 bytes of UTF-8: Clutter.Text cuts off anything past 65 534
+  bytes (about 32 000 Czech characters), and the layout runs synchronously in
   the Cinnamon process. Images larger than the thumbnail get the eye too.
 - **Deleting a row** removes the entry from the history at once, but not
   through a redraw: the row fades out, its height eases to 0 and only then is
@@ -113,8 +114,12 @@ are covered as well.
   triggers is skipped, and other refreshes wait until no row is going away.
   Del picks the row under the pointer (a stage pick at key press, not the
   `hover` flag, which goes stale when rows slide under a resting pointer),
-  unless the keyboard moved since the last pointer motion or the pointer has
-  not moved since the window opened. Then it takes the keyboard position.
+  unless the keyboard moved since the last pointer motion. Then it takes the
+  keyboard position. Clutter updates `hover` only on pointer motion, so the
+  row that slides under a resting pointer is set hovered by hand (until the
+  next motion, then `sync_hover()`).
+  With animations off the eases end at once, so the row is destroyed in an
+  idle, never inside the click handler of its own ✕ button.
 - **Search** (K) is an `St.Entry` above the lists, outside what `_build()`
   replaces, so a capture during typing does not interrupt it. It has the key
   focus while searching, so the keyboard position is drawn by the
@@ -125,8 +130,8 @@ are covered as well.
   folded whole text is cached per entry. Matches are marked with Pango markup
   in the preview. A match outside it, or cut off by the ellipsis (measured on
   an unellipsized copy of the layout), marks the eye instead. The viewer marks
-  up to 1000 matches and scrolls to the first. When that lies past the first
-  100 000 characters it shows the part around it. The last query is kept in
+  up to 1000 matches and scrolls to the first. When that lies past the part
+  it can show from the start, it shows the part around it. The last query is kept in
   memory only, never on disk.
 - **Images in the window** (thumbnails and the viewer) are decoded with
   `GdkPixbuf.Pixbuf.new_from_stream_at_scale_async` at the size they are
